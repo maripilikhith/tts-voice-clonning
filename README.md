@@ -1,0 +1,101 @@
+# Voice Studio
+
+A private Windows voice cloning studio for turning scripts into narration with your own voice. React + TypeScript + Vite + Tailwind, FastAPI, SQLite, FFmpeg, WaveSurfer, and a real local Chatterbox model. No account or paid API.
+
+## Start
+
+For a fresh checkout, install Git and the prerequisites below, then run:
+
+```powershell
+git clone https://github.com/maripilikhith/tts-voice-clonning.git
+cd tts-voice-clonning
+code .
+```
+
+In the VS Code PowerShell terminal, run `./setup.bat` once, then `./start.bat` whenever you want to use the app. Existing installations can keep using their current project folder. The repository contains the application, tests and setup scripts; model weights, environments, voice recordings and generated audio stay local and are not included in Git.
+
+1. Run **setup.bat** once. It creates a project-local Python 3.11 environment, checks your GPU, installs CUDA 12.8 PyTorch, downloads the English model, checks the engine, and builds the frontend. The first setup requires internet and several GB of downloads. Allow approximately 18 GB of working space including caches.
+2. Run **start.bat**. Open **http://127.0.0.1:8765** if your browser does not open automatically. The built React frontend and API are served by one local Python process to save memory.
+3. Record or upload a clean 6–15 second voice sample. Preview it, adjust the highlighted trim region, confirm permission, and save a voice profile.
+4. Paste a script and select **Generate voice**. The first generation loads the model; subsequent generations reuse it. Listen before publishing, then download WAV or MP3.
+5. Run **stop.bat** to cancel queued work and shut down after the current chunk. A forced interruption can be resumed from Generation History.
+
+Only the setup process uses the internet for software and weights. Inference loads explicit local files; start.bat also sets offline flags for Hugging Face and Transformers. Voice audio is never uploaded to a cloud service.
+
+For downloads that must continue after closing Codex, run **setup-background.bat**. It launches an independent hidden Windows process, retries failed setup up to 20 times, and records progress in `data/setup.log` and `data/setup-status.json`. Keep the computer awake and online; a usage limit in Codex does not control that process. Already downloaded model files are reused.
+
+## Telugu input and output
+
+English remains available with its original model and settings. Telugu uses a separate, locally stored Telugu-trained Chatterbox model.
+
+1. On an installation that does not yet have Telugu, run **setup-telugu.bat** once (approximately 3.2 GB). For a download independent of Codex or your terminal, use **setup-telugu-background.bat**. Keep Windows awake and online. Progress is in `data/telugu-download.log`, errors in `data/telugu-download-error.log`, and background status in `data/setup-telugu-status.json`. Completed files are reused and incomplete HTTP downloads resume.
+2. Start the app with **start.bat**, then select **Telugu · తెలుగు** under **Language**. This selection is remembered by the browser.
+3. Record or upload 6–15 seconds of clear Telugu speech and save a voice profile. Existing profiles can also be selected, but a same-language reference generally gives better pronunciation.
+4. Type, paste, or import a UTF-8 TXT script in Telugu, such as `నమస్కారం, మీరు ఎలా ఉన్నారు? మన తెలుగు భాష చాలా అందమైనది.` Select **Generate voice** and download WAV/MP3 as usual.
+5. Select **English** to use the existing English workflow. Only one model is kept in memory; the first generation after switching languages reloads the selected model.
+
+This is text-to-speech, not translation: English text is not automatically translated into Telugu. The Telugu adaptation also accepts Telugu mixed with English words, with variable pronunciation. Speed, expressiveness, CFG, pauses, seed, normalization, saved chunks, resume, paragraph regeneration and SRT exports work with both language settings. Telugu vowel signs and conjuncts are preserved when splitting long scripts. English mode rejects Telugu script with a prompt to select Telugu, instead of producing unusable audio.
+
+Telugu model: [Shankar Pandala's Chatterbox Telugu adaptation](https://huggingface.co/shankarpandala/chatterbox-telugu), CC BY 4.0, with MIT base acoustic components. The model card and pinned revision are retained in `models/chatterbox-telugu`. See `THIRD_PARTY_NOTICES.md` for attribution. The original English installation is unchanged; Telugu's pinned Chatterbox 0.1.6 code is loaded under a separate Python namespace from `.runtime/chatterbox-multilingual-0.1.6`.
+
+## Requirements and compatibility
+
+- Windows 11, Node.js 22 or newer, Python available on PATH, FFmpeg **and ffprobe** on PATH.
+- Python 3.11.11 is installed separately inside `.runtime/python`; your existing Python installation is retained.
+- NVIDIA RTX 5060: selected build is **PyTorch 2.8.0 + CUDA 12.8**, matching Torchaudio 2.8.0. A separate CUDA toolkit is not required. Setup never installs drivers.
+- CUDA compatibility is checked with real matrix multiplication and convolution, not just `nvidia-smi`. See `data/environment.json` for the machine report.
+- Chatterbox 0.1.2 normally pins Torch 2.6. Its package is intentionally installed with `--no-deps` after explicit compatible dependencies, preventing a downgrade that would break Blackwell support. The selected combination passed an actual CUDA inference smoke test. Upstream package metadata still reports the deliberate Torch override if `pip check` is used. `requirements.lock.txt` constrains the tested transitive dependencies; Torch and Chatterbox are pinned separately in setup.
+- FP32 is used for the upstream mixed-dtype decoder. Blindly enabling half precision is avoided. One model, sequential chunks, lazy loading, inference mode, and bounded audio assembly keep memory predictable. Settings → Release memory unloads the model.
+- If CUDA is unavailable, the engine uses CPU. To explicitly choose CPU, set `VOICE_STUDIO_DEVICE=cpu` before launching. CPU generation is substantially slower. GPU out-of-memory failures preserve completed chunks and show recovery instructions.
+
+## Daily workflow
+
+**Voice references:** WAV, MP3, M4A, FLAC and OGG uploads; browser microphone recordings use WebM/Opus or the browser’s supported format. Recording supports pause/resume, a timer and live waveform. File size limit is 100 MB, uploaded duration limit is 10 minutes, saved reference trim is 1–30 seconds. Recommended reference: 6–15 seconds of clean speech in your selected language without music, other speakers, or clipping. Original files are retained unchanged. Optional processing includes DC removal, edge-silence trimming, gentle stationary-noise reduction and volume normalization.
+
+**Profiles:** Create, rename, reuse and delete profiles. Add several recordings to a profile and select one active reference; references are not concatenated or mixed. The English Chatterbox model uses the first 6 seconds for speech prompting, first 10 seconds for acoustic context, and the selected recording for speaker embedding. Embeddings/conditionals are cached in memory, not persisted as unsafe pickle files. Each generation saves a private reference snapshot so retries remain independent of profile edits. Deleting a profile also removes its generations and snapshots.
+
+**Scripts:** TXT import, counts, paragraph recognition, undo/redo and browser-local draft saving. Separate paragraphs with a blank line. Up to 100,000 characters / 12,000 words are accepted, enough for approximately 60 minutes at typical narration speed. Duration is an estimate, not a promise. Very long scripts take time proportional to inference speed.
+
+**Controls:** English and Telugu. Expressiveness and CFG guidance are Chatterbox parameters. Speaking speed is pitch-preserving FFmpeg `atempo`, not a model emotion parameter. Sentence and paragraph pauses insert explicit silence between chunks. Styles such as “educational” are not claimed as supported model controls. Hindi is not enabled. Telugu uses its own trained model; English uses the original English engine.
+
+**Appearance:** Use **Dark mode** or **Light mode** at the bottom of the sidebar. The button names the mode it will switch to. Your choice is restored on reload; switching also works for the current session if browser storage is unavailable. Short or zoomed windows can scroll the sidebar to reach its controls.
+
+**Generation:** Conservative sentence splitting with a 260-character chunk cap. The same reference and repeatable per-chunk seeds are used throughout. Progress shows completed chunks; ETA begins only after measuring inference. Cancellation takes effect between model calls, so the current chunk is allowed to finish. Failed/interrupted jobs resume with existing chunks. Expand Paragraphs & saved chunks to regenerate an individual paragraph. Regeneration increments the seed and invalidates only that paragraph and the final exports.
+
+**Output:** Seekable waveform, playback speed and volume, native 24 kHz PCM 24-bit WAV, MP3 at 128/192/256/320 kbps, optional two-pass −16 LUFS mastering and SRT export. SRT timestamps use the generated chunk’s measured duration and known inserted pauses; text alignment *within* a chunk is estimated, not ASR/word alignment. Mastering and speed processing retain the model’s waveform; no watermark removal is performed. Audition pronunciation, accent, pacing and speaker similarity before use.
+
+## Data and security
+
+- `data/studio.sqlite3`: profiles, references, job scripts/settings, chunk status and history.
+- `data/references/<id>/`: original, decoded and processed recordings.
+- `data/jobs/<id>/`: private reference snapshot, generated chunks, final audio and subtitles.
+- `models/chatterbox/`: English weights and pinned revision manifest.
+- `models/chatterbox-telugu/`: Telugu weights, tokenizer, model card and checksum manifest.
+- `data/server*.log`: local application logs. `data/environment.json`: hardware verification.
+- Draft script and theme/profile selection are in this browser’s localStorage.
+
+The server binds to **127.0.0.1**, checks Host and Origin headers, and requires a custom header on mutation requests to prevent cross-site form submissions. Media paths are built from validated database IDs and fixed filenames. FFmpeg decodes local files with network protocols disabled for uploads. This is a single-user application; do not expose the server to a LAN or public internet. There is no authentication layer intended for remote deployment.
+
+Use the application’s delete controls for complete removal of a profile or generation. To wipe all studio content, stop the app and delete its `data` folder, and clear this site’s browser storage. Model weights and software can be retained for reuse. Unfinished uploaded references are deleted when their editor closes normally; after an unexpected browser crash, orphaned upload files can remain under `data/references` until a full data wipe.
+
+## Development and tests
+
+```powershell
+.venv\Scripts\python.exe -m pytest tests -q
+cd frontend
+npm.cmd test
+npm.cmd run build
+```
+
+For frontend development run `.venv\Scripts\python.exe -m backend.serve` from the project root and `npm.cmd run dev` in `frontend`. Vite binds to 127.0.0.1:5173 and proxies `/api` to the backend. Production `start.bat` serves the compiled frontend, so run `npm.cmd run build` after frontend edits.
+
+Real inference check, after setup:
+
+```powershell
+.venv\Scripts\python.exe scripts\verify_environment.py --torch --output data\environment.json
+.venv\Scripts\python.exe scripts\smoke_inference.py path\to\your-reference.wav --output data\smoke.wav
+```
+
+See [MODEL_DECISIONS.md](MODEL_DECISIONS.md), [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), [TROUBLESHOOTING.md](TROUBLESHOOTING.md), and [VALIDATION.md](VALIDATION.md) for licenses, tradeoffs, verification results and remaining acceptance checks.
+
+The batch launchers use PowerShell execution-policy bypass **for their process only**. They do not alter system execution policy, firewall, antivirus, privacy settings or GPU drivers.

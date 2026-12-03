@@ -1,0 +1,38 @@
+# Troubleshooting
+
+**Setup cannot reach package repositories:** Setup needs internet for official PyTorch/PyPI/npm/Hugging Face downloads. Rerun setup after connectivity is restored. Finished files are reused. The model downloader records its revision and retains resumable cache files. Do not install Torch 2.6 to satisfy Chatterbox’s upstream metadata pin.
+
+**No kernel image / RTX 50-series incompatibility:** Run the project’s environment verifier. The intended pair is Torch/Torchaudio 2.8.0 from the **cu128** index. CUDA 12.6 or older wheels are not the selected Blackwell build. `nvidia-smi` reports the maximum driver-supported CUDA runtime, not the version bundled in PyTorch. Setup does not modify the driver. If the driver itself is too old, install an appropriate official NVIDIA driver manually.
+
+**Out of memory:** Close GPU-intensive software, use a clean short reference, and retry the job. Completed chunks are reused. Use Settings → Release memory when idle. For explicit CPU mode, run `set VOICE_STUDIO_DEVICE=cpu` in Command Prompt before `start.bat`. CPU synthesis may be slow. Avoid running multiple studio servers or model smoke tests simultaneously.
+
+**Model load fails:** Check `models/chatterbox` contains `ve.safetensors`, `t3_cfg.safetensors`, `s3gen.safetensors`, `tokenizer.json` and the manifest. Rerun setup. Missing Perth watermark dependencies must be fixed, not bypassed. This project pins setuptools 80.9.0 because Perth 1.0.1 imports `pkg_resources`. Review `data/server-error.log`.
+
+**Microphone unavailable:** Open the app at `http://127.0.0.1:8765` in a recent Edge or Chrome. Grant microphone access when the browser requests it. Verify the intended input device in your browser/OS. Voice Studio does not change system privacy settings. Close applications holding the microphone exclusively, or upload a recording. The page records only after you press Record.
+
+**Poor resemblance or accent:** Choose a quiet 6–15 second sample of one speaker in the selected output language (English or Telugu). Do not use music, reverb, clipped audio, whispering or several speakers. Put representative speech at the beginning; model acoustic/speech prompting uses only the opening seconds. Try moderate expressiveness and guidance, then audition. Strong accent matching is not guaranteed or tested without your sample.
+
+**Repeated words or missing punctuation:** Try regenerating the affected paragraph with another seed, reduce expressiveness, and use shorter sentences. This is generative speech and can mispronounce names or numbers. Edit pronunciation spellings intentionally in your script as needed.
+
+**App will not open:** Run setup once, then start. Port 8765 must be available. Logs are in `data/server.log` and `data/server-error.log`. The start/stop scripts do not kill unrelated Python or Node processes. For development, port 5173 is used by Vite only.
+
+**Frontend edits do not appear:** Run `npm.cmd run build` in `frontend`, then refresh. Start serves the compiled frontend from `frontend/dist`.
+
+**Chrome appearance does not update:** After updating/rebuilding the frontend, press **Ctrl+Shift+R** once at `http://127.0.0.1:8765`. Use **Dark mode** to turn the dark palette on and **Light mode** to turn it off. If the sidebar is taller than the browser window, scroll inside it. The appearance preference belongs to this browser and site address; `localhost`, `127.0.0.1`, and the development port have separate saved preferences.
+
+**An interrupted job remains incomplete:** Open Generation History, select the job, and Resume from saved chunks. If cancellation was requested, allow the active model call to finish; cancellation is intentionally cooperative to avoid corrupting a chunk.
+
+**Subtitles do not match every word:** SRT is explicitly estimated alignment. Boundaries come from generated chunk durations, but no ASR/forced aligner is included. Adjust in your video editor for publication.
+
+**Deleting a profile is blocked:** Finish or cancel any generations using it. Deleting a voice deletes its original references, processed references, generation reference copies, audio and history. This prevents hidden retained copies of a deleted voice.
+
+**PowerShell script blocked by policy:** Batch files request execution-policy bypass for their own process only; no system policy is changed. If your organization prohibits that, use your approved script process or run the documented Python/npm commands directly. Do not weaken system security settings.
+
+
+**Telugu is missing from the language list:** Rebuild the frontend with `npm.cmd run build` in `frontend`, restart the local server, and refresh the page. Select **Telugu · తెలుగు** under Language.
+
+**Telugu says setup required:** Run `setup-telugu.bat` once, or `setup-telugu-background.bat` for a separate background download. It downloads approximately 3.2 GB and retains completed files. Check `data/setup-telugu-status.json`, `data/telugu-download.log`, and `data/telugu-download-error.log`. If Windows was restarted, rerun the background launcher to resume; a stale status file alone does not mean its process is still running. Refresh the app or press **check again** after setup completes.
+
+**Telugu output has the wrong accent:** Use a clean Telugu reference and write the script in Telugu characters. Romanized text is not an automatic transliteration feature. The engine reads text; it does not translate English into Telugu. Mixed-language words, names and numbers may need spelling adjustments and listening review.
+
+**Switching languages takes time:** Only one model occupies GPU memory at a time. The first generation after switching loads that language's weights; later generations reuse the loaded model. The selected language is saved with each job, so resuming an old English job automatically uses English even when the current editor is set to Telugu.

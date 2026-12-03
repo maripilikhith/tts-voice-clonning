@@ -1,0 +1,38 @@
+# Engine selection
+
+English selection reviewed 1 December 2026; Telugu added 2 December 2026. Both selected models are stored locally and loaded one at a time.
+
+| Candidate | Weight license checked | Decision |
+| --- | --- | --- |
+| Original Chatterbox English, 500M | MIT on the [actual ResembleAI weight repository](https://huggingface.co/ResembleAI/chatterbox) | Selected. Genuine zero-shot reference conditioning, native expressiveness/CFG controls, 24 kHz audio, and built-in Perth watermarking. |
+| F5-TTS | CC BY-NC 4.0 on [SWivid/F5-TTS weights](https://huggingface.co/SWivid/F5-TTS) | Not selected for a monetized YouTube workflow under the published noncommercial weights license. |
+| Fish S1-mini, 500M | CC BY-NC-SA 4.0 on [fishaudio/s1-mini weights](https://huggingface.co/fishaudio/s1-mini) | Not selected for the requested commercial workflow. Also gated, unlike the account-free selected download. |
+| Chatterbox Turbo, 350M | Available within the Chatterbox family | Potential future adapter for lower latency. The English original is the initial baseline because it exposes the requested native expressiveness controls. Not downloaded or benchmarked. |
+
+This is a practical license/architecture evaluation, not a fabricated listening benchmark. No comparative quality or speed scores are asserted for engines that were not run. Naturalness, accent preservation and speaker similarity depend on the reference. Indian English must be auditioned using the user’s own sample; availability of an English model does not prove an accent match. Hindi support exists in other Chatterbox variants, but that does not make it supported by the selected English weights. Telugu uses a separately trained adaptation, described below.
+
+## CUDA and versions
+
+[PyTorch 2.7 introduced Blackwell support and CUDA 12.8 wheels](https://pytorch.org/blog/pytorch-2-7/). The project uses the subsequent [official PyTorch 2.8.0 / Torchaudio 2.8.0 CUDA 12.8 Windows build](https://pytorch.org/get-started/previous-versions/), which retains the Torchaudio interfaces used by this Chatterbox release. The installed driver is checked at setup; CUDA matrix/convolution tests and a real model inference are required before compatibility is reported as tested.
+
+Chatterbox 0.1.2’s declared Torch 2.6 pin is intentionally overridden without changing model code. Its remaining direct dependencies are explicitly versioned in `requirements.txt`. This avoids both silent downgrades and installing an arbitrarily new model/Transformers combination. This is a tested integration choice rather than a claim of upstream support for this exact Windows stack.
+
+The model’s native decoder runs in FP32. No unsupported FP16/BF16 conversion is forced. Memory is controlled through a single lazy model instance, sequential generation, bounded reference lengths, inference mode, streaming output assembly and explicit unloading. CPU fallback is available when no CUDA device exists; an out-of-memory failure requires the user to close other GPU apps or select CPU on restart, rather than unexpectedly committing to a very slow hour-long CPU job.
+
+## Interfaces and reproducibility
+
+`backend/engine.py` defines an `InferenceEngine` protocol and a Chatterbox adapter. The model is always loaded from `models/chatterbox`; runtime calls do not fetch weights. The download manifest pins the first selected Hugging Face commit and only the four English assets plus model card are fetched. The built-in default voice conditioning file is intentionally omitted because every generation requires the user’s own selected reference.
+
+Each persisted job records model identifier, reference, script, language, speed, expressiveness, guidance, pause durations, seed and mastering option. Individual chunk WAVs are atomically committed before SQLite marks them complete. Process interruptions leave durable completed chunks. Final WAVs are atomically replaced after assembly. MP3 exports are cached by bitrate and invalidated after regeneration.
+
+No fine-tuning, cloud API, arbitrary speaker embedding import, unsupported emotion selector, or synthetic demo output is used.
+
+## Telugu adaptation (2 December 2026)
+
+Selected [shankarpandala/chatterbox-telugu](https://huggingface.co/shankarpandala/chatterbox-telugu), revision `d4341468c1738ea669ef096baccecc68cc8ba9f3`. It extends the multilingual Chatterbox text vocabulary to 2,521 tokens, including Telugu script and `[te]`, and supplies merged Telugu T3 weights. The author publishes the adaptation under CC BY 4.0 and the unchanged base acoustic stack under MIT. Its documented training sources are Google FLEURS and AI4Bharat IndicVoices-R. This is a community adaptation, not an official Telugu release from Resemble AI; its quality needs listening assessment.
+
+The local loader uses checksum-pinned Chatterbox 0.1.6 code from PyPI in an isolated module namespace. It constructs T3 with the actual expanded vocabulary and enables the multilingual alignment path, reads checkpoint tensors with safetensors / `torch.load(weights_only=True)`, and uses the Telugu tokenizer without initializing unrelated Chinese/Japanese language tools. It never calls `from_pretrained` or executes code from the model repository. Built-in Perth watermarking is retained. English stays on the previously tested Chatterbox 0.1.2 code and original English weights.
+
+The stock [Chatterbox multilingual language list](https://github.com/resemble-ai/chatterbox) does not include Telugu; adding a UI language code alone would not provide Telugu synthesis. [Maya 2 Native](https://huggingface.co/maya-research/maya2-native) supports Telugu but documents approximately 9.2 GB single-seat loading peak plus context, above this laptop's 8 GB GPU. [IndicF5](https://huggingface.co/ai4bharat/IndicF5) supports Telugu but requires a reference transcript and gated model access. The selected adaptation fits the existing reference-only workflow and does not require an account.
+
+Downloaded runtime and model revisions, file list and checkpoint SHA-256 hashes are recorded in `models/chatterbox-telugu/manifest.json`. Resumption always selects the model recorded by the job's language. Switching releases the previous engine and its reference conditionals before loading the other engine. Saved profiles and English generations are not migrated or overwritten.
