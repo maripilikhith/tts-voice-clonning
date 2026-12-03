@@ -121,6 +121,7 @@ class TeluguEngine(ChatterboxEngine):
     model_directory = TELUGU_MODELS
     required_files = ('ve.pt', 't3_mtl_te.safetensors', 's3gen.pt', 'grapheme_mtl_merged_expanded_v1.json', 'config.json')
     setup_command = 'setup-telugu.bat'
+    language_id = 'te'
 
     def downloaded(self):
         return super().downloaded() and (TELUGU_RUNTIME / 'chatterbox' / 'mtl_tts.py').is_file()
@@ -130,7 +131,14 @@ class TeluguEngine(ChatterboxEngine):
         return load_telugu_model(self.device)
 
     def _synthesize(self, text, settings):
-        return self.model.generate(text, language_id='te', exaggeration=settings['expressiveness'], cfg_weight=settings['cfg_weight'])
+        return self.model.generate(text, language_id=self.language_id, exaggeration=settings['expressiveness'], cfg_weight=settings['cfg_weight'])
+
+
+class HindiEngine(TeluguEngine):
+    """Use the retained Hindi vocabulary in the installed multilingual adaptation."""
+    model_id = 'chatterbox-multilingual-hindi-d4341468'
+    languages = ['hi']
+    language_id = 'hi'
 
 
 class ConversionEngine(ChatterboxEngine):
@@ -164,10 +172,10 @@ class ConversionEngine(ChatterboxEngine):
 
 class EngineManager:
     """Route by saved job language; only one engine may occupy the GPU."""
-    languages = ['en', 'te']
+    languages = ['en', 'te', 'hi']
 
     def __init__(self):
-        self.engines = {'en': ChatterboxEngine(), 'te': TeluguEngine()}
+        self.engines = {'en': ChatterboxEngine(), 'te': TeluguEngine(), 'hi': HindiEngine()}
         self.language = 'en'
         self.mode = 'tts'
         self.conversion = ConversionEngine()
@@ -199,13 +207,14 @@ class EngineManager:
 
     def for_language(self, language):
         if language not in self.engines:
-            raise ValueError('Choose English or Telugu.')
+            raise ValueError('Choose English, Telugu or Hindi.')
         return self.engines[language]
 
     def require_available(self, language):
         selected = self.for_language(language)
         if not selected.downloaded():
-            raise RuntimeError(f'{"Telugu" if language == "te" else "English"} model is not installed. Run {selected.setup_command}, then try again.')
+            name = {'en': 'English', 'te': 'Telugu', 'hi': 'Hindi multilingual'}[language]
+            raise RuntimeError(f'{name} model is not installed. Run {selected.setup_command}, then try again.')
 
     def load(self, language='en'):
         with self.lock:

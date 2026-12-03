@@ -85,8 +85,8 @@ def test_telugu_job_snapshots_language_model_and_text(monkeypatch):
 
 def test_health_reports_models_independently():
     health = TestClient(app).get('/api/health').json()
-    assert health['languages'] == ['en','te']
-    assert set(health['models']) == {'en','te','conversion'}
+    assert health['languages'] == ['en','te','hi']
+    assert set(health['models']) == {'en','te','hi','conversion'}
 
 
 def test_invalid_acoustic_tokens_cannot_reach_telugu_decoder():

@@ -2,6 +2,7 @@
 
 The pinned 0.1.6 wheel is imported in a separate package namespace. English
 continues to use the installed 0.1.2 package and its original checkpoint.
+Hindi uses the adaptation's retained multilingual vocabulary with the hi tag.
 No remote code or model-hub lookup is executed by this loader.
 """
 import importlib
@@ -49,7 +50,7 @@ def load_telugu_model(device):
                     del sys.modules[name]
             raise
     mtl = importlib.import_module(namespace + '.mtl_tts')
-    # This namespace is private to the Telugu loader; installed packages stay unchanged.
+    # Private multilingual namespace shared by Telugu and Hindi; installed packages stay unchanged.
     mtl.drop_invalid_tokens = clean_speech_tokens
     configuration = json.loads((TELUGU_MODELS / 'config.json').read_text(encoding='utf-8'))
     if configuration.get('language') != 'te' or configuration.get('vocab_size') != 2521:
@@ -63,13 +64,13 @@ def load_telugu_model(device):
 
     class TeluguTokenizer(mtl.MTLTokenizer):
         def __init__(self, path):
-            # Telugu needs no Chinese dictionary or optional Japanese packages.
+            # Telugu and Hindi need no Chinese dictionary or Japanese packages.
             # Keep the upstream language-tag + space encoding without hub calls.
             self.tokenizer = Tokenizer.from_file(str(path))
             self.check_vocabset_sot_eot()
             vocab = self.tokenizer.get_vocab()
-            if '[te]' not in vocab or self.tokenizer.get_vocab_size() != 2521:
-                raise RuntimeError('The Telugu tokenizer does not match the checkpoint.')
+            if not {'[te]', '[hi]', '[en]'}.issubset(vocab) or self.tokenizer.get_vocab_size() != 2521:
+                raise RuntimeError('The multilingual tokenizer does not match the checkpoint. Rerun setup-telugu.bat.')
 
     ve = mtl.VoiceEncoder()
     ve.load_state_dict(torch.load(TELUGU_MODELS / 've.pt', map_location='cpu', weights_only=True))

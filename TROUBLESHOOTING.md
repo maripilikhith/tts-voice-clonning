@@ -52,3 +52,10 @@
 **Tenglish Generate is disabled:** Add text, choose a saved voice, and ensure `setup-telugu.bat` has finished. The reason appears beside the button. **Check again** refreshes model availability. Wait for an active Tenglish job to finish or cancel before starting another.
 
 **Mixed words sound unnatural:** Start with Conversational delivery and a clean mixed Telugu/English voice reference. Use Telugu characters for Telugu, English for English, punctuation for phrasing, and blank lines for paragraph breaks. Try a phonetic spelling for names or abbreviations, or **Try another take**. The presets adjust existing synthesis controls; neither a new seed nor a preset guarantees better pronunciation or a human-sounding result.
+
+
+**Hinglish is missing:** Rebuild the frontend, restart the local app and press Ctrl+Shift+R. Open **Hinglish** in the sidebar. Its draft is separate from Tenglish and Voice Studio.
+
+**Hinglish says setup required:** It uses the Hindi capability of the same multilingual files as Tenglish. Run `setup-telugu.bat`, or `setup-telugu-background.bat` for an independent download, then select **Check again**. No additional download is needed if the shared model is already installed. Restart the backend after updating so `/api/health` includes Hindi.
+
+**Hindi words are read incorrectly:** Write Hindi in Devanagari and English words in English. Romanized Hindi is not automatically transliterated. Start with Conversational delivery and a clear Hindi/English sample of your voice. Use punctuation and paragraph breaks; spell names phonetically when necessary. Pronunciation and voice similarity vary; another take is an alternative, not a guaranteed improvement.

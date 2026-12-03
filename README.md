@@ -53,6 +53,14 @@ The section always uses the installed Telugu model, including English words in t
 
 Naturalness, English pronunciation and speaker similarity depend on the voice reference, text and model. Use punctuation to guide phrasing and blank lines for paragraph pauses. Spell abbreviations as you want them read, or use a phonetic Telugu spelling for a troublesome name. Listen and compare takes; no automatic naturalness score or guaranteed "most human" result is claimed.
 
+## Hinglish: Hindi + English in one script
+
+Open **Hinglish** in the sidebar, choose your saved voice, and paste Hindi in **देवनागरी** with English words in English. For example: `आज हमारी team meeting है। Please join on time.` Select **Generate Hinglish audio**, preview it, and download WAV, MP3 or estimated SRT.
+
+Hinglish has its own browser-saved draft and settings. Conversational, Calm and Expressive use the same delivery controls as Tenglish: pace, expression, sentence/paragraph pauses, voice guidance, seed and loudness. **Try another take**, paragraph regeneration, cancel/resume and Generation History work in this section too. A clean 6–15 second recording of your voice speaking Hindi and English helps cross-language pronunciation; the app does not automatically translate or transliterate Romanized Hindi. Listen to the output before sharing.
+
+This uses the retained Hindi capability of the installed Chatterbox multilingual Telugu adaptation, with the **hi** language tag. If Telugu/Tenglish already works, there is **no additional model download**. On a fresh installation, run **setup-telugu.bat** (or **setup-telugu-background.bat** to continue downloading independently of Codex) to install the shared multilingual files. The filename reflects the original setup; it now supplies both Telugu and Hindi. English keeps its original checkpoint. Hindi is also available in the regular Language selector; pasting Devanagari selects it automatically.
+
 ## Telugu input and output
 
 English remains available with its original model and settings. Telugu uses a separate, locally stored Telugu-trained Chatterbox model.

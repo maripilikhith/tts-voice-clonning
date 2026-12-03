@@ -86,7 +86,7 @@ def health():
 
 
 @app.post('/api/model/load')
-def load_model(language: Literal['en','te'] = 'en'):
+def load_model(language: Literal['en','te','hi'] = 'en'):
     with jobs.lock:
         if jobs.events:
             raise HTTPException(409, 'The inference worker is busy.')
@@ -196,7 +196,7 @@ def save_profile(body: ProfileCreate):
         raise HTTPException(400, 'Process each new reference before saving the profile.')
     if not body.name.strip():
         raise ValueError('Enter a voice profile name.')
-    profile = {'id':store.uid(), 'name':body.name.strip(), 'reference_ids':body.reference_ids, 'active_reference':body.reference_ids[0], 'created_at':store.now(), 'languages':['en','te'], 'model_configuration':{'model':engine.for_language('en').model_id}, 'consent_confirmed_at':store.now()}
+    profile = {'id':store.uid(), 'name':body.name.strip(), 'reference_ids':body.reference_ids, 'active_reference':body.reference_ids[0], 'created_at':store.now(), 'languages':engine.languages, 'model_configuration':{'model':engine.for_language('en').model_id}, 'consent_confirmed_at':store.now()}
     with store.LOCK:
         store.put('profiles', profile)
         for ref in refs:
@@ -248,7 +248,7 @@ def delete_profile(identifier: str):
 
 
 class GenerationSettings(BaseModel):
-    language: Literal['en','te'] = 'en'
+    language: Literal['en','te','hi'] = 'en'
     speed: float = Field(1, ge=.5, le=2)
     expressiveness: float = Field(.5, ge=0, le=1)
     cfg_weight: float = Field(.5, ge=0, le=1)
@@ -260,7 +260,7 @@ class GenerationSettings(BaseModel):
 
 class GenerationCreate(BaseModel):
     profile_id: str
-    mode: Literal['studio','tenglish'] = 'studio'
+    mode: Literal['studio','tenglish','hinglish'] = 'studio'
     reference_id: str | None = None
     script: str = Field(min_length=1, max_length=100000)
     settings: GenerationSettings = Field(default_factory=GenerationSettings)
@@ -268,16 +268,19 @@ class GenerationCreate(BaseModel):
 
 @app.post('/api/jobs', status_code=201)
 def generate(body: GenerationCreate):
-    settings = body.settings.model_copy(update={'language':'te'}) if body.mode == 'tenglish' else body.settings
+    mixed_languages = {'tenglish': 'te', 'hinglish': 'hi'}
+    settings = body.settings.model_copy(update={'language':mixed_languages[body.mode]}) if body.mode in mixed_languages else body.settings
     if settings.language == 'en' and re.search(r'[\u0c00-\u0c7f]', body.script):
         raise ValueError('Your script contains Telugu. Choose Telugu in the Language selector to generate Telugu speech.')
+    if settings.language == 'en' and re.search(r'[\u0900-\u097f]', body.script):
+        raise ValueError('Your script contains Hindi. Choose Hindi in the Language selector or use the Hinglish section.')
     profile = find('profiles', body.profile_id)
     ref_id = body.reference_id or profile['active_reference']
     if ref_id not in profile['reference_ids']:
         raise ValueError('Select a reference belonging to this voice profile.')
     if len(body.script.split()) > 12000:
         raise ValueError('Please split scripts longer than 12,000 words into separate projects.')
-    return jobs.create(profile, find('references', ref_id), body.script, settings.model_dump(), kind='tenglish' if body.mode == 'tenglish' else None)
+    return jobs.create(profile, find('references', ref_id), body.script, settings.model_dump(), kind=body.mode if body.mode in mixed_languages else None)
 
 
 @app.get('/api/jobs')

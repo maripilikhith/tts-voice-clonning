@@ -108,7 +108,7 @@ def test_streamed_assembly_pauses_speed_and_subtitles(tmp_path):
 
 
 def test_generation_rejects_invalid_controls():
-    response = client.post('/api/jobs', json={'profile_id':'anything','script':'Hello','settings':{'language':'hi'}})
+    response = client.post('/api/jobs', json={'profile_id':'anything','script':'Hello','settings':{'language':'unsupported'}})
     assert response.status_code == 422
     response = client.post('/api/jobs', json={'profile_id':'anything','script':'Hello','settings':{'speed':20}})
     assert response.status_code == 422
