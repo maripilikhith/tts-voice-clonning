@@ -16,6 +16,8 @@ The reference does not establish similarity to the user’s voice or Indian Engl
 
 ## Other components
 
+Voice to Voice uses Resemble AI's MIT-licensed Chatterbox 0.1.2 voice-conversion code and the existing S3Gen weights. The built-in Perth watermarker is retained. Its local timing test derives a short MP3 from the FLEURS sample credited below (excerpted with added silence) and converts it to the licensed LibriSpeech test voice credited above. These technical test outputs are synthetic and do not represent the user or endorsements by either source speaker.
+
 React, Vite, Tailwind, Lucide, WaveSurfer, FastAPI, PyTorch, SoundFile, Librosa and their dependencies retain their respective licenses. FFmpeg is discovered on PATH rather than redistributed here; the user’s FFmpeg build determines its applicable LGPL/GPL notices. Dependency packages include upstream license files in the isolated Python environment and `frontend/node_modules`.
 
 ## Telugu model and multilingual runtime

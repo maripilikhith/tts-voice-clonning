@@ -36,3 +36,13 @@
 **Telugu output has the wrong accent:** Use a clean Telugu reference and write the script in Telugu characters. Romanized text is not an automatic transliteration feature. The engine reads text; it does not translate English into Telugu. Mixed-language words, names and numbers may need spelling adjustments and listening review.
 
 **Switching languages takes time:** Only one model occupies GPU memory at a time. The first generation after switching loads that language's weights; later generations reuse the loaded model. The selected language is saved with each job, so resuming an old English job automatically uses English even when the current editor is set to Telugu.
+
+**Telugu text gives an English-language error:** Refresh with Ctrl+Shift+R to load the updated interface. Telugu script now selects Telugu automatically. If you manually switch back to English, select **Use Telugu** beside the language controls. Older clients receive a clear API error instead of sending Telugu text to the English model.
+
+**Older Telugu jobs failed with “index out of range in self”:** Update and restart the app, then open the failed job in Generation History and choose **Resume from saved chunks**. The Telugu loader now removes unsupported acoustic tokens before decoding, while keeping completed chunks. A different model failure may still need the specific error shown in the job.
+
+**Voice to Voice is missing or says setup required:** Rebuild the frontend and restart the backend after updating. Voice conversion reuses the English acoustic model installed by `setup.bat`. The Telugu TTS model is not needed for conversion because the input is speech rather than text.
+
+**Reference video fails:** Use MP4, MOV, MKV or WebM with a readable audio track, at most 100 MB and 10 minutes. A silent video cannot be converted. The output is WAV/MP3 audio; it does not replace the video track. Some browsers cannot preview every container even when local conversion supports it.
+
+**Converted delivery differs from the reference:** The original duration and detected gaps are preserved, but speech synthesis can change pronunciation or expression within a segment. Use clear narration with one speaker, avoid music, and use a clean target-voice sample. This feature does not isolate voices or music. Listen to the source and result using **Compare with the original**.

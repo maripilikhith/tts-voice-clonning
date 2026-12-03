@@ -109,3 +109,33 @@ it('keeps English usable when Telugu has not been installed',async()=>{
   fireEvent.change(screen.getByRole('combobox',{name:'Language'}),{target:{value:'en'}})
   expect(generate).toBeEnabled()
 })
+
+it('selects Telugu for pasted Telugu text and explains a conflicting English selection',async()=>{
+  fetchMock.mockImplementation(async(url:string)=>({ok:true,json:async()=>url.endsWith('/health')?{status:'ok',model_downloaded:true,models:{en:{downloaded:true},te:{downloaded:true}}}:url.endsWith('/profiles')?[{id:'voice',name:'My voice',references:[],active_reference:'ref'}]:[]}))
+  render(<App/>);await screen.findByText('Running locally')
+  fireEvent.change(screen.getByRole('textbox',{name:'Narration script'}),{target:{value:'నమస్కారం! తెలుగు పరీక్ష.'}})
+  expect(screen.getByRole('combobox',{name:'Language'})).toHaveValue('te')
+  expect(screen.getByRole('button',{name:'Generate voice'})).toBeEnabled()
+  fireEvent.change(screen.getByRole('combobox',{name:'Language'}),{target:{value:'en'}})
+  expect(screen.getByRole('button',{name:'Generate voice'})).toBeDisabled()
+  expect(screen.getByRole('alert')).toHaveTextContent('This script contains Telugu')
+  fireEvent.click(screen.getByRole('button',{name:'Use Telugu'}))
+  expect(screen.getByRole('button',{name:'Generate voice'})).toBeEnabled()
+})
+
+it('opens saved conversions in their separate sidebar section',async()=>{
+  fetchMock.mockImplementation(async(url:string)=>({ok:true,json:async()=>url.endsWith('/health')?{status:'ok',model_downloaded:true}:url.endsWith('/jobs')?[{id:'vc',kind:'conversion',source_name:'Guide narration.mp3',source_duration:12,profile_name:'My voice',script:'',settings:{language:'en'},status:'complete',duration:12,created_at:new Date().toISOString(),chunks:[],audio_url:'/api/jobs/vc/audio/wav'}]:[]}))
+  render(<App/>);await screen.findByText('Running locally')
+  fireEvent.click(screen.getByRole('button',{name:'Generation History'}))
+  fireEvent.click(await screen.findByRole('button',{name:'Open'}))
+  expect(screen.getByRole('heading',{name:'Same delivery. Your voice.'})).toBeVisible()
+  expect(screen.getByRole('link',{name:'Download WAV'})).toHaveAttribute('href','/api/jobs/vc/audio/wav?download=true')
+})
+
+it('restores a Telugu draft with the Telugu model even when the old preference was English',async()=>{
+  localStorage.setItem('voice-studio-script','నమస్కారం. ఇది నా తెలుగు కథ.')
+  localStorage.setItem('voice-studio-language','en')
+  render(<App/>);await screen.findByText('Running locally')
+  expect(screen.getByRole('combobox',{name:'Language'})).toHaveValue('te')
+  expect(screen.getByRole('textbox',{name:'Narration script'})).toHaveValue('నమస్కారం. ఇది నా తెలుగు కథ.')
+})

@@ -133,6 +133,35 @@ class TeluguEngine(ChatterboxEngine):
         return self.model.generate(text, language_id='te', exaggeration=settings['expressiveness'], cfg_weight=settings['cfg_weight'])
 
 
+class ConversionEngine(ChatterboxEngine):
+    model_id = 'chatterbox-voice-conversion-0.1.2'
+    required_files = ('s3gen.safetensors',)
+
+    def _load_model(self):
+        from chatterbox.vc import ChatterboxVC
+        return ChatterboxVC.from_local(MODELS, device=self.device)
+
+    def convert(self, source, reference, seed):
+        import torch
+        with self.lock:
+            self.load()
+            random.seed(seed)
+            np.random.seed(seed)
+            torch.manual_seed(seed)
+            try:
+                with torch.inference_mode():
+                    target = str(reference) if self._reference != str(reference) else None
+                    result = self.model.generate(str(source), target_voice_path=target)
+                    self._reference = str(reference)
+                    return result.squeeze().detach().cpu().numpy().astype(np.float32)
+            except torch.cuda.OutOfMemoryError as exc:
+                self.unload()
+                raise RuntimeError('GPU memory is full. Close GPU-heavy apps, then resume. Completed segments are saved.') from exc
+            finally:
+                if torch.cuda.is_available():
+                    torch.cuda.empty_cache()
+
+
 class EngineManager:
     """Route by saved job language; only one engine may occupy the GPU."""
     languages = ['en', 'te']
@@ -140,11 +169,13 @@ class EngineManager:
     def __init__(self):
         self.engines = {'en': ChatterboxEngine(), 'te': TeluguEngine()}
         self.language = 'en'
+        self.mode = 'tts'
+        self.conversion = ConversionEngine()
         self.lock = threading.RLock()
 
     @property
     def current(self):
-        return self.engines[self.language]
+        return self.conversion if self.mode == 'conversion' else self.engines[self.language]
 
     @property
     def model_id(self):
@@ -179,9 +210,10 @@ class EngineManager:
     def load(self, language='en'):
         with self.lock:
             self.require_available(language)
-            if language != self.language:
+            if language != self.language or self.mode != 'tts':
                 self.current.unload()
                 self.language = language
+                self.mode = 'tts'
             self.current.load()
 
     def generate(self, text, reference, settings, seed):
@@ -192,6 +224,23 @@ class EngineManager:
     def unload(self):
         with self.lock:
             self.current.unload()
+
+    def require_conversion(self):
+        if not self.conversion.downloaded():
+            raise RuntimeError('Voice conversion needs the English acoustic model. Run setup.bat first.')
+
+    def load_conversion(self):
+        with self.lock:
+            self.require_conversion()
+            if self.mode != 'conversion':
+                self.current.unload()
+                self.mode = 'conversion'
+            self.conversion.load()
+
+    def convert(self, source, reference, seed):
+        with self.lock:
+            self.load_conversion()
+            return self.conversion.convert(source, reference, seed)
 
 
 engine = EngineManager()

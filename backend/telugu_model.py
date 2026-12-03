@@ -12,6 +12,24 @@ import sys
 from .config import TELUGU_MODELS, TELUGU_RUNTIME
 
 
+def clean_speech_tokens(tokens, vocab_size=6561):
+    """Keep acoustic IDs only; the T3 output head also contains unused IDs.
+
+    The pinned runtime only removes BOS/EOS, allowing e.g. ID 7251 to reach
+    S3Gen's 6561-entry embedding and crash. Keep EOS truncation before filtering.
+    """
+    if tokens.ndim != 1 and not (tokens.ndim == 2 and tokens.shape[0] == 1):
+        raise ValueError('Expected a single speech-token sequence.')
+    tokens = tokens.flatten()
+    end = (tokens == vocab_size+1).nonzero().flatten()
+    if end.numel():
+        tokens = tokens[:int(end[0])]
+    tokens = tokens[(tokens >= 0) & (tokens < vocab_size)]
+    if not tokens.numel():
+        raise RuntimeError('The model produced no usable speech. Try a longer sentence or a different seed.')
+    return tokens
+
+
 def load_telugu_model(device):
     import torch
     from safetensors.torch import load_file
@@ -31,6 +49,8 @@ def load_telugu_model(device):
                     del sys.modules[name]
             raise
     mtl = importlib.import_module(namespace + '.mtl_tts')
+    # This namespace is private to the Telugu loader; installed packages stay unchanged.
+    mtl.drop_invalid_tokens = clean_speech_tokens
     configuration = json.loads((TELUGU_MODELS / 'config.json').read_text(encoding='utf-8'))
     if configuration.get('language') != 'te' or configuration.get('vocab_size') != 2521:
         raise RuntimeError('Unexpected Telugu model configuration. Rerun setup-telugu.bat.')

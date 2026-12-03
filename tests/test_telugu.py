@@ -86,4 +86,14 @@ def test_telugu_job_snapshots_language_model_and_text(monkeypatch):
 def test_health_reports_models_independently():
     health = TestClient(app).get('/api/health').json()
     assert health['languages'] == ['en','te']
-    assert set(health['models']) == {'en','te'}
+    assert set(health['models']) == {'en','te','conversion'}
+
+
+def test_invalid_acoustic_tokens_cannot_reach_telugu_decoder():
+    import torch
+    from backend.telugu_model import clean_speech_tokens
+    tokens = torch.tensor([6561, 1, 7251, 6560, -1, 8193, 22, 6562, 33])
+    assert clean_speech_tokens(tokens).tolist() == [1, 6560, 22]
+    assert clean_speech_tokens(torch.tensor([[4, 5, 6]])).tolist() == [4, 5, 6]
+    with pytest.raises(RuntimeError, match='no usable speech'):
+        clean_speech_tokens(torch.tensor([6561, 7251, 6562]))

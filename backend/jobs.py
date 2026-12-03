@@ -11,6 +11,7 @@ from .audio import assemble
 from .config import DATA
 from .engine import engine
 from .text import split_script
+from .conversion import speech_chunks, write_source_chunk, fit_chunk, assemble_conversion
 
 log = logging.getLogger(__name__)
 pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix='voice-inference')
@@ -50,13 +51,34 @@ def create(profile, reference, script, settings):
     return public(job)
 
 
+def create_conversion(identifier, profile, reference, name, settings):
+    engine.require_conversion()
+    directory = DATA/'jobs'/identifier
+    chunks, frames = speech_chunks(directory/'source.wav')
+    job = {'id':identifier, 'kind':'conversion', 'created_at':store.now(),
+           'profile_id':profile['id'], 'profile_name':profile['name'], 'reference_id':reference['id'],
+           'script':'', 'source_name':name, 'source_frames':frames, 'source_duration':frames/24000,
+           'settings':settings, 'model':engine.conversion.model_id, 'status':'queued',
+           'chunks':chunks, 'duration':None, 'error':None, 'eta_seconds':None}
+    shutil.copyfile(DATA/'references'/reference['id']/'processed.wav', directory/'reference.wav')
+    store.put('jobs', job)
+    submit(identifier)
+    return public(job)
+
+
 def submit(identifier, paragraph=None):
     with lock:
         job = store.get('jobs', identifier)
-        engine.require_available(job['settings'].get('language', 'en'))
+        conversion = job.get('kind') == 'conversion'
+        if conversion:
+            engine.require_conversion()
+        else:
+            engine.require_available(job['settings'].get('language', 'en'))
         if identifier in events:
             raise ValueError('This generation is already running or queued.')
         if paragraph is not None:
+            if conversion:
+                raise ValueError('Voice conversions use audio segments, not text paragraphs. Start a new conversion for a new take.')
             if not any(c['paragraph'] == paragraph for c in job['chunks']):
                 raise ValueError('Paragraph not found.')
             for chunk in job['chunks']:
@@ -90,7 +112,11 @@ def run(identifier):
             return
         store.patch('jobs', identifier, status='loading')
         job = store.get('jobs', identifier)
-        engine.load(job['settings'].get('language', 'en'))
+        conversion = job.get('kind') == 'conversion'
+        if conversion:
+            engine.load_conversion()
+        else:
+            engine.load(job['settings'].get('language', 'en'))
         chunks = job['chunks']
         for chunk in chunks:
             if event.is_set():
@@ -103,14 +129,19 @@ def run(identifier):
             store.patch('jobs', identifier, status='generating', chunks=chunks, active_chunk=chunk['index'])
             started = time.monotonic()
             try:
-                audio = engine.generate(chunk['text'], directory / 'reference.wav', job['settings'], (job['settings']['seed'] + chunk['index']) % (2**32))
-                temp = target.with_suffix('.partial.wav')
-                # Retain model peaks until final mastering; don't clip float
-                # samples merely because an intermediate chunk is written.
-                sf.write(temp, audio, engine.sample_rate, subtype='FLOAT')
-                temp.replace(target)
+                seed = (job['settings']['seed'] + chunk['index']) % (2**32)
+                if conversion:
+                    source = write_source_chunk(directory, chunk)
+                    audio = engine.convert(source, directory/'reference.wav', seed)
+                    fit_chunk(audio, target, chunk['end_frame']-chunk['start_frame'])
+                else:
+                    audio = engine.generate(chunk['text'], directory / 'reference.wav', job['settings'], seed)
+                    temp = target.with_suffix('.partial.wav')
+                    # Keep model peaks until final mastering.
+                    sf.write(temp, audio, engine.sample_rate, subtype='FLOAT')
+                    temp.replace(target)
                 elapsed.append(time.monotonic()-started)
-                chunk.update(status='complete', duration=len(audio)/engine.sample_rate)
+                chunk.update(status='complete', duration=sf.info(target).duration)
                 remaining = sum(c['status'] != 'complete' for c in chunks)
                 store.patch('jobs', identifier, chunks=chunks, eta_seconds=sum(elapsed)/len(elapsed)*remaining)
             except Exception as exc:
@@ -121,7 +152,8 @@ def run(identifier):
             store.patch('jobs', identifier, status='cancelled', eta_seconds=None)
             return
         store.patch('jobs', identifier, status='assembling', eta_seconds=None)
-        duration = assemble(store.get('jobs', identifier), directory, engine.sample_rate)
+        saved = store.get('jobs', identifier)
+        duration = assemble_conversion(saved, directory) if conversion else assemble(saved, directory, engine.sample_rate)
         if event.is_set():
             store.patch('jobs', identifier, status='cancelled')
         else:

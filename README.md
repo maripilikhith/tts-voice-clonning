@@ -24,12 +24,27 @@ Only the setup process uses the internet for software and weights. Inference loa
 
 For downloads that must continue after closing Codex, run **setup-background.bat**. It launches an independent hidden Windows process, retries failed setup up to 20 times, and records progress in `data/setup.log` and `data/setup-status.json`. Keep the computer awake and online; a usage limit in Codex does not control that process. Already downloaded model files are reused.
 
+## Voice to Voice: follow a reference performance
+
+Open **Voice to Voice** in the sidebar to use an existing narration as the guide:
+
+1. Upload an MP3, WAV, M4A, FLAC or OGG recording, or an MP4, MOV, MKV or WebM video. Video input uses its audio track. Maximum: 100 MB and 10 minutes.
+2. Select your saved **Output voice**. Create a profile under **My Voices** first if needed.
+3. Choose **Convert to my voice**. The recording supplies the words and delivery; your profile supplies the target voice. English and Telugu speech can be supplied directly, without a transcript or translation.
+4. Compare the result with the original, then download WAV or MP3. The result is audio, not a re-encoded video. Conversions also appear in **Generation History** and open in their own section.
+
+Conversion uses the locally installed Chatterbox voice-conversion engine and acoustic weights already downloaded by `setup.bat`; no additional model download or paid API is needed. Only one inference engine occupies GPU memory at a time. Text narration, conversion, cancellation and resume share the same sequential worker.
+
+The source is split into bounded speech segments. Detected silent gaps remain on the original timeline, and each converted segment is fitted to its original duration using pitch-preserving processing. The final WAV matches the decoded source length. Pronunciation, emotion and speaker similarity are model-dependent and are not guaranteed to be identical. Clean, single-speaker narration works best; music and overlapping speakers are not separated. Built-in Perth watermarking remains enabled. No transcript or SRT is created for conversion.
+
+Original media, decoded source, target-voice snapshot and completed segments are stored privately under `data/jobs/<id>/`. Cancellation finishes the current segment; **Resume saved conversion** reuses completed segments. Deleting a conversion removes its associated source and output files.
+
 ## Telugu input and output
 
 English remains available with its original model and settings. Telugu uses a separate, locally stored Telugu-trained Chatterbox model.
 
 1. On an installation that does not yet have Telugu, run **setup-telugu.bat** once (approximately 3.2 GB). For a download independent of Codex or your terminal, use **setup-telugu-background.bat**. Keep Windows awake and online. Progress is in `data/telugu-download.log`, errors in `data/telugu-download-error.log`, and background status in `data/setup-telugu-status.json`. Completed files are reused and incomplete HTTP downloads resume.
-2. Start the app with **start.bat**, then select **Telugu · తెలుగు** under **Language**. This selection is remembered by the browser.
+2. Start the app with **start.bat**, then select **Telugu · తెలుగు** under **Language**. Typing, pasting or importing Telugu script also selects Telugu automatically, including when reopening a saved Telugu draft. If English is manually selected for Telugu text, a nearby **Use Telugu** action explains the mismatch before submission.
 3. Record or upload 6–15 seconds of clear Telugu speech and save a voice profile. Existing profiles can also be selected, but a same-language reference generally gives better pronunciation.
 4. Type, paste, or import a UTF-8 TXT script in Telugu, such as `నమస్కారం, మీరు ఎలా ఉన్నారు? మన తెలుగు భాష చాలా అందమైనది.` Select **Generate voice** and download WAV/MP3 as usual.
 5. Select **English** to use the existing English workflow. Only one model is kept in memory; the first generation after switching languages reloads the selected model.

@@ -8,7 +8,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Literal
 
-from fastapi import FastAPI, File, HTTPException, Request, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import FileResponse, JSONResponse
@@ -81,6 +81,7 @@ def health():
     except (OSError, ValueError):
         pass
     models = {language: {'model': item.model_id, 'downloaded': item.downloaded(), 'state': item.state, 'error': item.error} for language, item in engine.engines.items()}
+    models['conversion'] = {'model':engine.conversion.model_id, 'downloaded':engine.conversion.downloaded(), 'state':engine.conversion.state, 'error':engine.conversion.error}
     return {'status': 'ok', 'model': engine.model_id, 'model_state': engine.state, 'model_error': engine.error, 'device': engine.device, 'gpu': gpu, 'model_downloaded': models['en']['downloaded'], 'models': models, 'active_language': engine.language, 'ffmpeg': bool(shutil.which('ffmpeg')), 'languages': engine.languages, 'sample_rate': engine.sample_rate, 'data_directory': str(DATA), 'offline_inference': True}
 
 
@@ -282,6 +283,47 @@ def history():
     return [jobs.public(j) for j in store.all_items('jobs')]
 
 
+@app.post('/api/conversions', status_code=201)
+def convert_voice(profile_id: str = Form(...), file: UploadFile = File(...)):
+    profile = find('profiles', profile_id)
+    reference = find('references', profile['active_reference'])
+    engine.require_conversion()
+    extension = Path(file.filename or '').suffix.lower()
+    if extension not in {'.wav','.mp3','.m4a','.flac','.ogg','.webm','.mp4','.mov','.mkv'}:
+        raise HTTPException(415, 'Choose MP3, WAV, M4A, FLAC, OGG, MP4, MOV, MKV or WebM.')
+    identifier = store.uid()
+    directory = DATA/'jobs'/identifier
+    directory.mkdir()
+    try:
+        size = 0
+        source = directory/('original'+extension)
+        with source.open('wb') as output:
+            while block := file.file.read(1024*1024):
+                size += len(block)
+                if size > 100*1024*1024:
+                    raise HTTPException(413, 'Reference media must be smaller than 100 MB.')
+                output.write(block)
+        decode_reference(source, directory/'source.wav')
+        settings = GenerationSettings(normalize=False).model_dump()
+        return jobs.create_conversion(identifier, profile, reference, Path(file.filename or 'Reference audio').name, settings)
+    except Exception:
+        # Only remove this new upload; existing recordings and jobs are untouched.
+        if identifier not in jobs.events:
+            shutil.rmtree(directory, ignore_errors=True)
+            store.delete('jobs', identifier)
+        raise
+    finally:
+        file.file.close()
+
+
+@app.get('/api/jobs/{identifier}/source')
+def conversion_source(identifier: str):
+    job = find('jobs', identifier)
+    if job.get('kind') != 'conversion':
+        raise HTTPException(404, 'This generation has no source media.')
+    return FileResponse(DATA/'jobs'/identifier/'source.wav', media_type='audio/wav')
+
+
 @app.get('/api/jobs/{identifier}')
 def get_job(identifier: str):
     return jobs.public(find('jobs', identifier))
@@ -336,6 +378,8 @@ def export(identifier: str, format: Literal['wav','mp3','srt'], bitrate: int = 1
                 ffmpeg(['-i', directory/'output.wav', '-codec:a', 'libmp3lame', '-b:a', f'{bitrate}k', '-ar', str(job['sample_rate']), temp], timeout=600)
                 temp.replace(path)
     elif format == 'srt':
+        if job.get('kind') == 'conversion':
+            raise HTTPException(400, 'Voice conversion follows audio directly and does not create a transcript or subtitles.')
         path = directory/'estimated.srt'
     return FileResponse(path, media_type={'wav':'audio/wav','mp3':'audio/mpeg','srt':'text/plain'}[format], filename=f"voice-studio-{identifier[:8]}{'-estimated' if format == 'srt' else ''}.{format}" if download else None)
 

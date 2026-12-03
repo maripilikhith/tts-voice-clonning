@@ -6,7 +6,7 @@ from pathlib import Path
 import numpy as np
 import soundfile as sf
 
-DEMUXERS = {'.wav':'wav','.mp3':'mp3','.m4a':'mov','.flac':'flac','.ogg':'ogg','.webm':'matroska'}
+DEMUXERS = {'.wav':'wav','.mp3':'mp3','.m4a':'mov','.flac':'flac','.ogg':'ogg','.webm':'matroska', '.mp4':'mov', '.mov':'mov', '.mkv':'matroska'}
 
 
 def input_demuxer(path):
