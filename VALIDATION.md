@@ -83,3 +83,12 @@ These checks verify actual model inference, language routing, exports and recove
 - Final TypeScript checking and Vite production build passed; the local backend serves the updated frontend.
 
 Evidence is private and excluded from Git: `data/smoke-conversion/report.json`, `guide.mp3`, `converted.wav`, `converted.mp3`, and `tts-switching.json` (model-switch/recovery check). This verifies real inference and timing behavior; it does not establish a human pronunciation, acting-delivery, or personal speaker-similarity score. Video input produces audio output, and no source-separation or automatic transcript is included.
+
+## Tenglish mixed-language section (3 December 2026)
+
+- **26 backend and 24 frontend tests passed (50 total).** New coverage includes enforced Telugu routing for the Tenglish mode, unchanged mixed text and paragraph boundaries, missing-model feedback before job creation, separate draft/settings persistence, preset parameters, alternate-take seeds, resume/polling, error feedback and history routing. Existing English, Telugu and conversion tests passed.
+- TypeScript checking and Vite production build passed. The local backend was restarted while idle to load the new request mode and serves the current compiled frontend.
+- A real mixed Telugu/English passage using the licensed FLEURS test voice produced **6.63 seconds at 24 kHz**, across **three chunks**. The run took **74.49 seconds** on CPU, including model loading. The stored original text, both scripts in chunk text, WAV, MP3 and UTF-8 SRT exports passed verification.
+- In-app browser inspection confirmed the new sidebar section, readable mixed-script editor, voice selection, Calm/Conversational parameter changes, Generate enablement after text entry, completed waveform and playback start. The example draft was cleared and Conversational restored afterward. The browser session expired before a final playback-end observation; no Chrome-specific or human listening score is claimed.
+
+Reproduce inference with `scripts/smoke_tenglish.py --profile-id <permitted-saved-voice-id>`. Private evidence: `data/smoke-tenglish/report.json`, `tenglish.wav`, `tenglish.mp3`, `tenglish.srt`, and the persisted job. These checks confirm functioning mixed-language synthesis and exports, not "most human" quality or similarity to the user's own voice.

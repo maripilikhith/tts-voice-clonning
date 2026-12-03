@@ -46,3 +46,9 @@
 **Reference video fails:** Use MP4, MOV, MKV or WebM with a readable audio track, at most 100 MB and 10 minutes. A silent video cannot be converted. The output is WAV/MP3 audio; it does not replace the video track. Some browsers cannot preview every container even when local conversion supports it.
 
 **Converted delivery differs from the reference:** The original duration and detected gaps are preserved, but speech synthesis can change pronunciation or expression within a segment. Use clear narration with one speaker, avoid music, and use a clean target-voice sample. This feature does not isolate voices or music. Listen to the source and result using **Compare with the original**.
+
+**Tenglish is missing:** Rebuild the frontend, restart the local app, then press Ctrl+Shift+R. Select **Tenglish** in the sidebar. This section has a separate draft; it does not replace the text in Voice Studio.
+
+**Tenglish Generate is disabled:** Add text, choose a saved voice, and ensure `setup-telugu.bat` has finished. The reason appears beside the button. **Check again** refreshes model availability. Wait for an active Tenglish job to finish or cancel before starting another.
+
+**Mixed words sound unnatural:** Start with Conversational delivery and a clean mixed Telugu/English voice reference. Use Telugu characters for Telugu, English for English, punctuation for phrasing, and blank lines for paragraph breaks. Try a phonetic spelling for names or abbreviations, or **Try another take**. The presets adjust existing synthesis controls; neither a new seed nor a preset guarantees better pronunciation or a human-sounding result.

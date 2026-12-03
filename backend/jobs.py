@@ -36,12 +36,14 @@ def public(job):
     return job
 
 
-def create(profile, reference, script, settings):
+def create(profile, reference, script, settings, kind=None):
     engine.require_available(settings.get('language', 'en'))
     chunks = split_script(script)
     if not chunks:
         raise ValueError('Enter a script before generating.')
     job = {'id': store.uid(), 'created_at': store.now(), 'profile_id': profile['id'], 'profile_name': profile['name'], 'reference_id': reference['id'], 'script': script, 'settings': settings, 'model': engine.for_language(settings.get('language', 'en')).model_id, 'status': 'queued', 'chunks': chunks, 'duration': None, 'error': None, 'eta_seconds': None}
+    if kind:
+        job['kind'] = kind
     directory = DATA / 'jobs' / job['id']
     directory.mkdir()
     # A private reference snapshot makes retries reproducible after profile edits.

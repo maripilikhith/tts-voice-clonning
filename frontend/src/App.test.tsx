@@ -139,3 +139,16 @@ it('restores a Telugu draft with the Telugu model even when the old preference w
   expect(screen.getByRole('combobox',{name:'Language'})).toHaveValue('te')
   expect(screen.getByRole('textbox',{name:'Narration script'})).toHaveValue('నమస్కారం. ఇది నా తెలుగు కథ.')
 })
+
+it('keeps Tenglish history and text in its separate sidebar section',async()=>{
+  const script='మన new project ready గా ఉంది.'
+  localStorage.setItem('voice-studio-script','Keep the original studio draft.')
+  fetchMock.mockImplementation(async(url:string)=>({ok:true,json:async()=>url.endsWith('/health')?{status:'ok',model_downloaded:true,models:{te:{downloaded:true}}}:url.endsWith('/jobs')?[{id:'mixed',kind:'tenglish',script,profile_id:'voice',profile_name:'My voice',settings:{language:'te',speed:1,expressiveness:.5,cfg_weight:.5,sentence_pause:.2,paragraph_pause:.55,seed:42,normalize:true},status:'complete',duration:5,created_at:new Date().toISOString(),chunks:[],audio_url:'/api/jobs/mixed/audio/wav'}]:[]}))
+  render(<App/>);await screen.findByText('Running locally')
+  fireEvent.click(screen.getByRole('button',{name:'Generation History'}))
+  fireEvent.click(await screen.findByRole('button',{name:'Open'}))
+  expect(screen.getByRole('heading',{name:'Tenglish. In your voice.'})).toBeVisible()
+  expect(screen.getByRole('textbox',{name:'Telugu + English script'})).toHaveValue(script)
+  fireEvent.click(screen.getByRole('button',{name:'Voice Studio'}))
+  expect(screen.getByRole('textbox',{name:'Narration script'})).toHaveValue('Keep the original studio draft.')
+})

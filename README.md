@@ -39,6 +39,20 @@ The source is split into bounded speech segments. Detected silent gaps remain on
 
 Original media, decoded source, target-voice snapshot and completed segments are stored privately under `data/jobs/<id>/`. Cancellation finishes the current segment; **Resume saved conversion** reuses completed segments. Deleting a conversion removes its associated source and output files.
 
+## Tenglish: Telugu + English in one script
+
+Use the separate **Tenglish** sidebar section for mixed-language narration:
+
+1. Choose your saved voice. A clean 6–15 second reference of you speaking both Telugu and English is a useful starting point for mixed-language delivery.
+2. Type, paste, or import UTF-8 TXT with Telugu in తెలుగు script and English words in English. For example: `నేను office కి వెళ్తున్నాను, evening meeting ఉంది.` This is not automatic translation or Romanized-Telugu transliteration.
+3. Start with **Conversational** delivery. **Calm** lowers pace/expression and lengthens pauses; **Expressive** increases expression. You can adjust pace, expression, sentence/paragraph pauses, guidance and loudness. These are parameter presets, not guarantees of human-level quality.
+4. Select **Generate Tenglish audio**. Preview the result and download WAV, MP3 (128–320 kbps) or estimated SRT.
+5. Use **Try another take** to generate the current text and voice with a different seed, or expand **Saved text & individual paragraphs** to regenerate only a paragraph. Cancellation and resume reuse completed chunks.
+
+The section always uses the installed Telugu model, including English words in the same text. It has its own browser-saved draft and settings, separate from Voice Studio. Jobs are labeled **Tenglish** in Generation History and reopen in this section with their saved text and settings. Existing English, Telugu and Voice to Voice workflows remain available.
+
+Naturalness, English pronunciation and speaker similarity depend on the voice reference, text and model. Use punctuation to guide phrasing and blank lines for paragraph pauses. Spell abbreviations as you want them read, or use a phonetic Telugu spelling for a troublesome name. Listen and compare takes; no automatic naturalness score or guaranteed "most human" result is claimed.
+
 ## Telugu input and output
 
 English remains available with its original model and settings. Telugu uses a separate, locally stored Telugu-trained Chatterbox model.

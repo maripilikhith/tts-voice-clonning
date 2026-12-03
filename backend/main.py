@@ -260,6 +260,7 @@ class GenerationSettings(BaseModel):
 
 class GenerationCreate(BaseModel):
     profile_id: str
+    mode: Literal['studio','tenglish'] = 'studio'
     reference_id: str | None = None
     script: str = Field(min_length=1, max_length=100000)
     settings: GenerationSettings = Field(default_factory=GenerationSettings)
@@ -267,7 +268,8 @@ class GenerationCreate(BaseModel):
 
 @app.post('/api/jobs', status_code=201)
 def generate(body: GenerationCreate):
-    if body.settings.language == 'en' and re.search(r'[\u0c00-\u0c7f]', body.script):
+    settings = body.settings.model_copy(update={'language':'te'}) if body.mode == 'tenglish' else body.settings
+    if settings.language == 'en' and re.search(r'[\u0c00-\u0c7f]', body.script):
         raise ValueError('Your script contains Telugu. Choose Telugu in the Language selector to generate Telugu speech.')
     profile = find('profiles', body.profile_id)
     ref_id = body.reference_id or profile['active_reference']
@@ -275,7 +277,7 @@ def generate(body: GenerationCreate):
         raise ValueError('Select a reference belonging to this voice profile.')
     if len(body.script.split()) > 12000:
         raise ValueError('Please split scripts longer than 12,000 words into separate projects.')
-    return jobs.create(profile, find('references', ref_id), body.script, body.settings.model_dump())
+    return jobs.create(profile, find('references', ref_id), body.script, settings.model_dump(), kind='tenglish' if body.mode == 'tenglish' else None)
 
 
 @app.get('/api/jobs')
