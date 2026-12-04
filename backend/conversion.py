@@ -2,7 +2,8 @@
 import numpy as np
 import soundfile as sf
 
-from .audio import ffmpeg
+from .audio import ffmpeg, master_audio
+from .quality import clean_samples, smooth_edges
 
 SAMPLE_RATE = 24000
 
@@ -14,6 +15,10 @@ def speech_chunks(path):
     hop = sr // 50  # 20 ms analysis; retain 80 ms of context around speech.
     rms = np.array([np.sqrt(np.mean(audio[i:i+hop]**2)) for i in range(0, len(audio), hop)])
     threshold = max(.001, float(np.max(rms)) * .018)
+    floor, speech_level = np.percentile(rms, [15, 85])
+    if speech_level > floor*4:
+        # A steady room-noise bed should not turn a spoken pause into speech.
+        threshold = max(threshold, float(floor)*2)
     voiced = rms > threshold
     intervals = []
     for index in np.flatnonzero(voiced):
@@ -38,12 +43,12 @@ def speech_chunks(path):
                  status='pending', duration=None, error=None) for i, (start, end) in enumerate(chunks)], len(audio)
 
 
-def write_source_chunk(directory, chunk):
+def write_source_chunk(directory, chunk, cleanup='off'):
     with sf.SoundFile(directory/'source.wav') as source:
         source.seek(chunk['start_frame'])
         samples = source.read(chunk['end_frame']-chunk['start_frame'], dtype='float32')
     path = directory/'segment.wav'
-    sf.write(path, samples, SAMPLE_RATE, subtype='FLOAT')
+    sf.write(path, clean_samples(samples, SAMPLE_RATE, cleanup), SAMPLE_RATE, subtype='FLOAT')
     return path
 
 
@@ -72,24 +77,22 @@ def fit_chunk(audio, target, frames):
 
 def assemble_conversion(job, directory):
     temp = directory/'output.partial.wav'
+    joined = directory/'joined.wav'
     cursor = 0
-    with sf.SoundFile(temp, 'w', samplerate=SAMPLE_RATE, channels=1, subtype='PCM_24') as output:
+    with sf.SoundFile(joined, 'w', samplerate=SAMPLE_RATE, channels=1, subtype='FLOAT') as output:
         for chunk in job['chunks']:
             output.write(np.zeros(chunk['start_frame']-cursor, dtype=np.float32))
             audio, sr = sf.read(directory/f"chunk-{chunk['index']:05d}.wav", dtype='float32')
             if sr != SAMPLE_RATE or len(audio) != chunk['end_frame']-chunk['start_frame']:
                 raise ValueError('A saved conversion segment has the wrong duration. Regenerate it.')
-            fade = min(120, len(audio)//2)
-            if fade:
-                audio[:fade] *= np.linspace(0, 1, fade)
-                audio[-fade:] *= np.linspace(1, 0, fade)
-            # Preserve model watermarking; only limit peaks for PCM export.
-            peak = float(np.max(np.abs(audio)))
-            if peak > .98:
-                audio *= .98/peak
+            audio = smooth_edges(clean_samples(audio, sr, job.get('settings', {}).get('cleanup', 'off')), sr)
             output.write(audio)
             cursor = chunk['end_frame']
         output.write(np.zeros(job['source_frames']-cursor, dtype=np.float32))
+    master_audio(joined, temp, SAMPLE_RATE, normalize=job.get('settings', {}).get('normalize', False))
+    if sf.info(temp).frames != job['source_frames']:
+        raise ValueError('Audio cleanup changed the source timeline unexpectedly.')
     temp.replace(directory/'output.wav')
+    joined.unlink(missing_ok=True)
     (directory/'segment.wav').unlink(missing_ok=True)
     return job['source_frames']/SAMPLE_RATE

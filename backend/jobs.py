@@ -1,4 +1,5 @@
 import logging
+import copy
 import shutil
 import threading
 import time
@@ -12,6 +13,7 @@ from .config import DATA
 from .engine import engine
 from .text import split_script
 from .conversion import speech_chunks, write_source_chunk, fit_chunk, assemble_conversion
+from .quality import LEVELS, VERSION, prepare_reference
 
 log = logging.getLogger(__name__)
 pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix='voice-inference')
@@ -68,16 +70,53 @@ def create_conversion(identifier, profile, reference, name, settings):
     return public(job)
 
 
+def needs_inference(job, directory):
+    return any(c['status'] != 'complete' or not (directory/f"chunk-{c['index']:05d}.wav").is_file() for c in job['chunks'])
+
+
+def create_cleanup(identifier, level):
+    """Make a new take from raw cached chunks; retain the previous WAV and job."""
+    if level not in LEVELS or level == 'off':
+        raise ValueError('Choose balanced or strong audio cleanup.')
+    with lock:
+        original = store.get('jobs', identifier)
+        source = DATA/'jobs'/identifier
+        if not original or original['status'] != 'complete' or identifier in events:
+            raise ValueError('Finish generation before cleaning up this audio.')
+        if not original.get('chunks') or needs_inference(original, source):
+            raise ValueError('The original speech chunks are missing. Generate a new take to use cleanup.')
+        job = copy.deepcopy(original)
+        job.update(id=store.uid(), created_at=store.now(), cleaned_from=identifier,
+                   cleanup_version=VERSION, status='queued', duration=None, error=None, eta_seconds=None)
+        job.pop('finished_at', None)
+        job['settings']['cleanup'] = level
+        directory = DATA/'jobs'/job['id']
+        directory.mkdir()
+        try:
+            for name in ['reference.wav', 'source.wav', *[f"chunk-{c['index']:05d}.wav" for c in job['chunks']]]:
+                if (source/name).is_file():
+                    shutil.copyfile(source/name, directory/name)
+            shutil.copyfile(source/'output.wav', directory/'before-cleanup.wav')
+            store.put('jobs', job)
+            submit(job['id'])
+        except Exception:
+            shutil.rmtree(directory, ignore_errors=True)
+            store.delete('jobs', job['id'])
+            raise
+    return public(job)
+
+
 def submit(identifier, paragraph=None):
     with lock:
         job = store.get('jobs', identifier)
         conversion = job.get('kind') == 'conversion'
-        if conversion:
-            engine.require_conversion()
-        else:
-            engine.require_available(job['settings'].get('language', 'en'))
         if identifier in events:
             raise ValueError('This generation is already running or queued.')
+        if paragraph is not None or needs_inference(job, DATA/'jobs'/identifier):
+            if conversion:
+                engine.require_conversion()
+            else:
+                engine.require_available(job['settings'].get('language', 'en'))
         if paragraph is not None:
             if conversion:
                 raise ValueError('Voice conversions use audio segments, not text paragraphs. Start a new conversion for a new take.')
@@ -115,10 +154,16 @@ def run(identifier):
         store.patch('jobs', identifier, status='loading')
         job = store.get('jobs', identifier)
         conversion = job.get('kind') == 'conversion'
-        if conversion:
-            engine.load_conversion()
-        else:
-            engine.load(job['settings'].get('language', 'en'))
+        sample_rate = job.get('sample_rate', 24000)
+        reference = directory/'reference.wav'
+        cleanup = job['settings'].get('cleanup', 'off')
+        if needs_inference(job, directory):
+            reference = prepare_reference(directory, cleanup)
+            if conversion:
+                engine.load_conversion()
+            else:
+                engine.load(job['settings'].get('language', 'en'))
+            sample_rate = engine.sample_rate
         chunks = job['chunks']
         for chunk in chunks:
             if event.is_set():
@@ -133,14 +178,14 @@ def run(identifier):
             try:
                 seed = (job['settings']['seed'] + chunk['index']) % (2**32)
                 if conversion:
-                    source = write_source_chunk(directory, chunk)
-                    audio = engine.convert(source, directory/'reference.wav', seed)
+                    source = write_source_chunk(directory, chunk, 'balanced' if cleanup != 'off' else 'off')
+                    audio = engine.convert(source, reference, seed)
                     fit_chunk(audio, target, chunk['end_frame']-chunk['start_frame'])
                 else:
-                    audio = engine.generate(chunk['text'], directory / 'reference.wav', job['settings'], seed)
+                    audio = engine.generate(chunk['text'], reference, job['settings'], seed)
                     temp = target.with_suffix('.partial.wav')
                     # Keep model peaks until final mastering.
-                    sf.write(temp, audio, engine.sample_rate, subtype='FLOAT')
+                    sf.write(temp, audio, sample_rate, subtype='FLOAT')
                     temp.replace(target)
                 elapsed.append(time.monotonic()-started)
                 chunk.update(status='complete', duration=sf.info(target).duration)
@@ -155,11 +200,11 @@ def run(identifier):
             return
         store.patch('jobs', identifier, status='assembling', eta_seconds=None)
         saved = store.get('jobs', identifier)
-        duration = assemble_conversion(saved, directory) if conversion else assemble(saved, directory, engine.sample_rate)
+        duration = assemble_conversion(saved, directory) if conversion else assemble(saved, directory, sample_rate)
         if event.is_set():
             store.patch('jobs', identifier, status='cancelled')
         else:
-            store.patch('jobs', identifier, status='complete', duration=duration, finished_at=store.now(), sample_rate=engine.sample_rate, eta_seconds=0)
+            store.patch('jobs', identifier, status='complete', duration=duration, finished_at=store.now(), sample_rate=sample_rate, eta_seconds=0, cleanup_version=VERSION)
     except Exception as exc:
         log.exception('Generation %s failed', identifier)
         store.patch('jobs', identifier, status='failed', error=str(exc), eta_seconds=None)

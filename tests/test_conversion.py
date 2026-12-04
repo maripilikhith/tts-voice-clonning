@@ -62,6 +62,15 @@ def test_silence_rejected_and_long_speech_bounded(tmp_path):
     assert sum(c['end_frame']-c['start_frame'] for c in chunks) == frames
 
 
+def test_room_noise_does_not_fill_the_source_pauses(tmp_path):
+    source = signal() + np.random.default_rng(2).normal(0, .008, len(signal()))
+    sf.write(tmp_path/'source.wav', source, SR, subtype='FLOAT')
+    chunks, frames = speech_chunks(tmp_path/'source.wav')
+    assert frames == len(source) and len(chunks) == 2
+    assert chunks[0]['end_frame'] < SR*1.7
+    assert chunks[1]['start_frame'] > SR*2.3
+
+
 @pytest.mark.parametrize('extension', ['.mp3','.mp4'])
 def test_media_upload_conversion_resume_export_and_delete(profile, tmp_path, monkeypatch, extension):
     source = tmp_path/'source.wav'
@@ -80,7 +89,7 @@ def test_media_upload_conversion_resume_export_and_delete(profile, tmp_path, mon
         assert reference.read_bytes() == (DATA/'references'/profile['active_reference']/'processed.wav').read_bytes()
         return sf.read(path,dtype='float32')[0]
     monkeypatch.setattr(engine,'convert',convert)
-    response=client.post('/api/conversions',data={'profile_id':profile['id']},files={'file':('reference'+extension,media.read_bytes())})
+    response=client.post('/api/conversions',data={'profile_id':profile['id'],'cleanup':'off'},files={'file':('reference'+extension,media.read_bytes())})
     assert response.status_code == 201, response.text
     job=response.json(); identifier=job['id']
     assert job['kind']=='conversion' and job['total_chunks']==2

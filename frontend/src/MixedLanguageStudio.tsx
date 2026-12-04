@@ -1,6 +1,7 @@
 import {useEffect, useRef, useState} from 'react'
 import {AudioLines, BookOpen, Check, FileText, LoaderCircle, Mic2, RotateCcw, SlidersHorizontal, Sparkles, Upload} from 'lucide-react'
 import AudioPlayer from './AudioPlayer'
+import AudioCleanup,{CleanupSelect} from './AudioCleanup'
 import {activeStates, api, defaults, formatTime, type Health, type Job, type Profile, type Settings} from './api'
 
 export type MixedMode='tenglish'|'hinglish'
@@ -23,6 +24,7 @@ function savedSettings(mode:MixedMode,language:'te'|'hi'):Settings{
       if(typeof saved?.[key]==='number'&&Number.isFinite(saved[key])&&saved[key]>=min&&saved[key]<=max)next[key]=key==='seed'?Math.floor(saved[key]):saved[key]
     }
     if(typeof saved?.normalize==='boolean')next.normalize=saved.normalize
+    if(['off','balanced','strong'].includes(saved?.cleanup))next.cleanup=saved.cleanup
     return next
   }catch{return mixedDefaults(language)}
 }
@@ -84,7 +86,7 @@ export default function MixedLanguageStudio({mode,profiles,selected,onSelect,hea
       setScript(text);setError('')
     }catch(e){setError((e as Error).message)}
   }
-  const status=job?.status==='queued'?'Waiting for the local worker…':job?.status==='loading'?`Loading the ${native} + English voice model…`:job?.status==='assembling'?'Joining and mastering your narration…':job?.status==='cancelling'?'Finishing the current chunk before stopping…':`Reading chunk ${Math.min((job?.completed_chunks||0)+1,job?.total_chunks||1)} of ${job?.total_chunks||1}`
+  const status=job?.cleaned_from&&active?(job.status==='queued'?'Waiting to clean your saved audio…':'Cleaning saved speech and smoothing the output…'):job?.status==='queued'?'Waiting for the local worker…':job?.status==='loading'?`Loading the ${native} + English voice model…`:job?.status==='assembling'?'Joining and mastering your narration…':job?.status==='cancelling'?'Finishing the current chunk before stopping…':`Reading chunk ${Math.min((job?.completed_chunks||0)+1,job?.total_chunks||1)} of ${job?.total_chunks||1}`
   return <section className="tenglish-page">
     <div className="page-heading"><div><div className="eyebrow"><span/>{native.toUpperCase()} + ENGLISH, TOGETHER</div><h1>{title}. <span>In your voice.</span></h1><p>{tagline}</p></div><span className="private-badge"><Check size={15}/>{native} model selected</span></div>
     <div className="tenglish-grid">
@@ -105,15 +107,16 @@ export default function MixedLanguageStudio({mode,profiles,selected,onSelect,hea
         <p className="tenglish-hint">{preset?.description||'Your adjusted delivery settings.'} These presets set pace, expression and pauses; they are starting points for listening.</p>
         <label className="tenglish-range"><span>Speaking pace<strong>{settings.speed.toFixed(2)}×</strong></span><input aria-label={`${title} speaking pace`} type="range" min="0.5" max="2" step=".05" value={settings.speed} onChange={e=>update('speed',+e.target.value)}/></label>
         <label className="tenglish-range"><span>Expression<strong>{settings.expressiveness.toFixed(2)}</strong></span><input aria-label={`${title} expression`} type="range" min="0" max="1" step=".05" value={settings.expressiveness} onChange={e=>update('expressiveness',+e.target.value)}/></label>
+        <CleanupSelect label={`${title} noise reduction`} value={settings.cleanup||'balanced'} onChange={v=>update('cleanup',v)}/>
         <details className="tenglish-advanced"><summary><SlidersHorizontal size={16}/>Fine-tune pauses & voice</summary><div className="tenglish-pause-grid">
           <label className="field-label">Sentence pause (s)<input aria-label={`${title} sentence pause`} type="number" min="0" max="3" step=".05" value={settings.sentence_pause} onChange={e=>update('sentence_pause',Math.max(0,Math.min(3,+e.target.value)))}/></label>
           <label className="field-label">Paragraph pause (s)<input aria-label={`${title} paragraph pause`} type="number" min="0" max="5" step=".05" value={settings.paragraph_pause} onChange={e=>update('paragraph_pause',Math.max(0,Math.min(5,+e.target.value)))}/></label>
           <label className="field-label">Voice guidance (CFG)<input aria-label={`${title} voice guidance`} type="number" min="0" max="1" step=".05" value={settings.cfg_weight} onChange={e=>update('cfg_weight',Math.max(0,Math.min(1,+e.target.value)))}/></label>
           <label className="field-label">Take seed<input aria-label={`${title} take seed`} type="number" min="0" max="4294967295" value={settings.seed} onChange={e=>update('seed',Math.max(0,Math.min(4294967295,Math.floor(+e.target.value))))}/></label>
-        </div><label className="check-label"><input type="checkbox" checked={settings.normalize} onChange={e=>update('normalize',e.target.checked)}/>Normalize final audio to −16 LUFS</label></details>
+        </div><label className="check-label"><input type="checkbox" checked={settings.normalize} onChange={e=>update('normalize',e.target.checked)}/>Level final volume (up to −16 LUFS)</label></details>
         {error&&<p role="alert" className="warning">{error}</p>}
         {blocked&&<p className="tenglish-hint" id={`${mode}-blocked`}>{blocked}{!!health&&!ready&&<button className="text-button" onClick={()=>{void onRefresh().catch(()=>setError('Could not reach the server. Run start.bat and try again.'))}}>Check again</button>}</p>}
-        <button className="button primary full" aria-describedby={blocked?`${mode}-blocked`:undefined} disabled={!!blocked||busy||active} onClick={()=>generate()}>{busy||active?<LoaderCircle size={18} className="spin"/>:<Sparkles size={18}/>} {busy?'Starting narration…':active?`Generating ${title}…`:`Generate ${title} audio`}</button>
+        <button className="button primary full" aria-describedby={blocked?`${mode}-blocked`:undefined} disabled={!!blocked||busy||active} onClick={()=>generate()}>{busy||active?<LoaderCircle size={18} className="spin"/>:<Sparkles size={18}/>} {busy?'Starting narration…':active?(job?.cleaned_from?'Cleaning audio…':`Generating ${title}…`):`Generate ${title} audio`}</button>
         <p className="tenglish-hint tenglish-quality">A natural reference helps. Pronunciation and voice similarity can vary — listen and adjust before sharing.</p>
       </section>
     </div>
@@ -124,7 +127,7 @@ export default function MixedLanguageStudio({mode,profiles,selected,onSelect,hea
         {active&&<div className="generation-progress" role="status"><p>{status}</p><progress value={job.completed_chunks} max={job.total_chunks}/><div className="progress-bottom"><span>{job.completed_chunks}/{job.total_chunks} chunks saved{job.eta_seconds?` · About ${formatTime(job.eta_seconds)} remaining`:''}</span><button className="button secondary" disabled={busy||job.status==='cancelling'} onClick={()=>void run(()=>api<Job>(`/jobs/${job.id}/cancel`,'POST'))}>Cancel narration</button></div></div>}
         {job.error&&<p role="alert" className="warning">{job.error}</p>}
         {['failed','cancelled','interrupted'].includes(job.status)&&<button className="button secondary" disabled={busy} onClick={()=>void run(()=>api<Job>(`/jobs/${job.id}/resume`,'POST'))}>Resume saved narration</button>}
-        {job.status==='complete'&&job.audio_url&&<><AudioPlayer key={`${job.id}-${job.settings.seed}`} url={`${job.audio_url}?v=${job.settings.seed}`}/><div className="tenglish-exports"><button className="button secondary" disabled={!!blocked||busy||active} onClick={()=>generate(true)}><RotateCcw size={16}/>Try another take</button><select aria-label={`${title} MP3 bitrate`} value={bitrate} onChange={e=>setBitrate(+e.target.value)}>{[128,192,256,320].map(v=><option key={v} value={v}>{v} kbps</option>)}</select><a className="button secondary" href={`/api/jobs/${job.id}/audio/mp3?bitrate=${bitrate}&download=true`} download>Download MP3</a><a className="button primary" href={`/api/jobs/${job.id}/audio/wav?download=true`} download>Download WAV</a></div><p className="tenglish-hint">Another take uses your current text and voice with a new seed. It offers a variation, not a guaranteed improvement.</p><a className="text-button" href={`/api/jobs/${job.id}/audio/srt?download=true`} download>Download estimated SRT</a></>}
+        {job.status==='complete'&&job.audio_url&&<><AudioPlayer key={`${job.id}-${job.settings.seed}`} url={`${job.audio_url}?v=${job.settings.seed}`}/><AudioCleanup key={`cleanup-${job.id}`} job={job} onJob={onJob} onUpdated={onUpdated}/><div className="tenglish-exports"><button className="button secondary" disabled={!!blocked||busy||active} onClick={()=>generate(true)}><RotateCcw size={16}/>Try another take</button><select aria-label={`${title} MP3 bitrate`} value={bitrate} onChange={e=>setBitrate(+e.target.value)}>{[128,192,256,320].map(v=><option key={v} value={v}>{v} kbps</option>)}</select><a className="button secondary" href={`/api/jobs/${job.id}/audio/mp3?bitrate=${bitrate}&download=true`} download>Download MP3</a><a className="button primary" href={`/api/jobs/${job.id}/audio/wav?download=true`} download>Download WAV</a></div><p className="tenglish-hint">Another take uses your current text and voice with a new seed. It offers a variation, not a guaranteed improvement.</p><a className="text-button" href={`/api/jobs/${job.id}/audio/srt?download=true`} download>Download estimated SRT</a></>}
         <details className="tenglish-saved"><summary>Saved text & individual paragraphs</summary><p lang={language}>{job.script}</p><button className="button secondary" onClick={()=>{setScript(job.script);setSettings({...mixedDefaults(language),...job.settings,language});onSelect(job.profile_id)}}>Use saved text & settings</button>{[...new Set(job.chunks.map(c=>c.paragraph))].map(p=><div className="paragraph-row" key={p}><p lang={language}>{job.chunks.filter(c=>c.paragraph===p).map(c=>c.text).join(' ')}</p><button className="button secondary" disabled={busy||active} onClick={()=>void run(()=>api<Job>(`/jobs/${job.id}/paragraphs/${p}/regenerate`,'POST'))}>Regenerate paragraph {p+1}</button></div>)}</details>
       </>}
     </section>

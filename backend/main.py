@@ -249,6 +249,7 @@ def delete_profile(identifier: str):
 
 class GenerationSettings(BaseModel):
     language: Literal['en','te','hi'] = 'en'
+    cleanup: Literal['off','balanced','strong'] = 'balanced'
     speed: float = Field(1, ge=.5, le=2)
     expressiveness: float = Field(.5, ge=0, le=1)
     cfg_weight: float = Field(.5, ge=0, le=1)
@@ -289,7 +290,7 @@ def history():
 
 
 @app.post('/api/conversions', status_code=201)
-def convert_voice(profile_id: str = Form(...), file: UploadFile = File(...)):
+def convert_voice(profile_id: str = Form(...), file: UploadFile = File(...), cleanup: Literal['off','balanced','strong'] = Form('balanced')):
     profile = find('profiles', profile_id)
     reference = find('references', profile['active_reference'])
     engine.require_conversion()
@@ -309,7 +310,7 @@ def convert_voice(profile_id: str = Form(...), file: UploadFile = File(...)):
                     raise HTTPException(413, 'Reference media must be smaller than 100 MB.')
                 output.write(block)
         decode_reference(source, directory/'source.wav')
-        settings = GenerationSettings(normalize=False).model_dump()
+        settings = GenerationSettings(normalize=False, cleanup=cleanup).model_dump()
         return jobs.create_conversion(identifier, profile, reference, Path(file.filename or 'Reference audio').name, settings)
     except Exception:
         # Only remove this new upload; existing recordings and jobs are untouched.
@@ -332,6 +333,25 @@ def conversion_source(identifier: str):
 @app.get('/api/jobs/{identifier}')
 def get_job(identifier: str):
     return jobs.public(find('jobs', identifier))
+
+
+class CleanupRequest(BaseModel):
+    cleanup: Literal['balanced','strong'] = 'balanced'
+
+
+@app.post('/api/jobs/{identifier}/cleanup', status_code=201)
+def cleanup_job(identifier: str, body: CleanupRequest):
+    find('jobs', identifier)
+    return jobs.create_cleanup(identifier, body.cleanup)
+
+
+@app.get('/api/jobs/{identifier}/before-cleanup')
+def before_cleanup(identifier: str, download: bool = False):
+    job = find('jobs', identifier)
+    path = DATA/'jobs'/identifier/'before-cleanup.wav'
+    if not job.get('cleaned_from') or not path.is_file():
+        raise HTTPException(404, 'This take has no earlier cleanup comparison.')
+    return FileResponse(path, media_type='audio/wav', filename=f'voice-studio-{identifier[:8]}-before-cleanup.wav' if download else None)
 
 
 @app.post('/api/jobs/{identifier}/cancel')

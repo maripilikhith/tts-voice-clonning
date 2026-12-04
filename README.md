@@ -24,6 +24,16 @@ Only the setup process uses the internet for software and weights. Inference loa
 
 For downloads that must continue after closing Codex, run **setup-background.bat**. It launches an independent hidden Windows process, retries failed setup up to 20 times, and records progress in `data/setup.log` and `data/setup-status.json`. Keep the computer awake and online; a usage limit in Codex does not control that process. Already downloaded model files are reused.
 
+## Cleaner audio and smoother output
+
+**Noise reduction** defaults to **Balanced** in Voice Studio, Tenglish, Hinglish and Voice to Voice. It gently reduces steady buzz/hiss and low rumble, smooths chunk edges, and keeps the original voice recording untouched. **Strong** reduces more noise but can soften breaths and consonants; **Off** bypasses denoising. Natural expression, pronunciation and voice similarity still depend on the model and your reference.
+
+New generations condition from a cleaned, gently leveled copy of the saved voice. Voice to Voice also cleans source segments and distinguishes steady room noise from spoken pauses. It retains the exact source length. Final volume uses a single measured gain across the take, with a maximum 12 dB boost and peak protection, to avoid dramatically amplifying a very quiet noisy recording. The −16 LUFS setting is a target, not a promise to force every quiet recording to that level.
+
+For an **existing result**, open it from Generation History and select **Clean up audio** under the player. Choose Balanced first, or Strong for persistent noise. This creates a separate **Cleaned take** from the saved speech chunks without loading or running the voice model. Your previous take, reference and raw chunks remain unchanged. Expand **Compare before cleanup** to listen to or download the preceding WAV; the cleaned result has its own WAV/MP3 downloads. Cleanup works across all language sections and conversions. Repeating cleanup always uses the saved raw speech chunks instead of repeatedly filtering the last cleaned result.
+
+Use a clear recording at a healthy microphone level, 6–15 seconds with no music or overlapping speakers. Cleanup cannot reconstruct badly clipped or distorted speech, remove every model artifact, or guarantee human-level delivery. Model watermarking remains enabled during generation.
+
 ## Voice to Voice: follow a reference performance
 
 Open **Voice to Voice** in the sidebar to use an existing narration as the guide:

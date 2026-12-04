@@ -59,3 +59,12 @@
 **Hinglish says setup required:** It uses the Hindi capability of the same multilingual files as Tenglish. Run `setup-telugu.bat`, or `setup-telugu-background.bat` for an independent download, then select **Check again**. No additional download is needed if the shared model is already installed. Restart the backend after updating so `/api/health` includes Hindi.
 
 **Hindi words are read incorrectly:** Write Hindi in Devanagari and English words in English. Romanized Hindi is not automatically transliterated. Start with Conversational delivery and a clear Hindi/English sample of your voice. Use punctuation and paragraph breaks; spell names phonetically when necessary. Pronunciation and voice similarity vary; another take is an alternative, not a guaranteed improvement.
+
+
+**Buzz or hiss across voices:** Refresh the updated interface. New generations use Balanced noise reduction by default. For older outputs, open the result from History and select **Clean up audio**. A new cleaned take is saved; compare it with the previous WAV. Try Strong if necessary, then return to Balanced if consonants sound softened. This is local signal processing, not a speech rewrite.
+
+**Output is quieter after the update:** Normalization no longer applies unlimited gain to a very quiet recording. It aims for −16 LUFS with a maximum 12 dB boost and peak headroom, retaining vocal dynamics. The saved reference is gently leveled in a separate conditioning copy for new generations. A clean recording with a healthier microphone level still gives the model better information than a faint, noisy recording.
+
+**Cleanup says original speech chunks are missing:** It requires the job's cached speech. Generate a new take with noise reduction enabled. If the chunks exist, cleanup does not need the model installed or loaded.
+
+**Timing after cleanup:** Voice to Voice retains the exact number of source frames. Text narration with a non-1× speed can differ by a few milliseconds because pitch-preserving tempo processing matches waveform periods. Subtitles are recalculated and remain estimates.

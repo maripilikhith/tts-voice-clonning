@@ -61,3 +61,14 @@ Hindi uses the retained Hindi capability in the existing pinned `shankarpandala/
 The local tokenizer must contain `[hi]`, `[en]` and `[te]` and match the 2521-token adaptation. Hindi requests select the Hindi tag while preserving mixed text; the server enforces this for `mode=hinglish`. Hindi and Telugu share files on disk, with only one language engine loaded at a time. No extra multi-GB download is required on an existing Tenglish installation. The standard English model is unchanged.
 
 Tenglish and Hinglish share a frontend component with explicit language configuration, distinct element IDs, draft/settings keys, jobs and history routing. Both expose the same transparent parameter presets. Hindi in Devanagari with English Latin text is supported; translation and Romanized-Hindi transliteration are not implemented. Real synthesis/export checks do not establish human naturalness or speaker-similarity scores.
+
+
+## Audio cleanup and gain control
+
+The local SciPy processor uses a zero-phase 45 Hz high-pass, then a bounded, smoothed STFT spectral mask. It learns a noise estimate only when low-energy frames are at least 8 dB below speech-energy frames; otherwise it skips spectral subtraction to avoid learning steady vowels as noise. Balanced and Strong have amplitude-gain floors of 0.35 and 0.18, with time/frequency smoothing, not a hard silence gate. Each processed chunk retains its sample count and alignment. Eight-millisecond cosine edge ramps reduce boundary clicks. These operations target stationary noise; they are not a neural speech-restoration or naturalness-scoring model.
+
+Clean reference conditioning uses Balanced processing and a bounded gain toward −23 dB RMS, with an 18 dB gain cap and peak headroom. It writes `conditioning-v1.wav` alongside the unchanged `reference.wav` snapshot. Conversion input gets the same gentle processing when cleanup is enabled. Original source audio stays available for comparison.
+
+[FFmpeg's loudnorm analysis and alimiter](https://ffmpeg.org/ffmpeg-filters.html) supply integrated-loudness/true-peak measurements and final peak limiting. Mastering uses one linear gain, capped at +12 dB and limited by measured headroom; limiter automatic makeup gain is disabled and lookahead latency is compensated. This replaces unrestricted loudness boosts and independent per-conversion-chunk peak scaling. The built-in Chatterbox watermarking remains enabled; no watermark detection or removal operation was added.
+
+The cleanup endpoint copies cached chunks and reference/source snapshots into a new job, retains a `before-cleanup.wav` comparison, and reassembles the output without inference. Queueing, cancellation, interrupted-job recovery and exports use the existing worker. No model files are required when all chunks are already cached. Repeated cleanup starts from raw cached speech, avoiding cumulative denoising. Original jobs are untouched, and model-dependent pronunciation artifacts may remain.

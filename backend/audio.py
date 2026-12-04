@@ -6,6 +6,8 @@ from pathlib import Path
 import numpy as np
 import soundfile as sf
 
+from .quality import clean_samples, smooth_edges
+
 DEMUXERS = {'.wav':'wav','.mp3':'mp3','.m4a':'mov','.flac':'flac','.ogg':'ogg','.webm':'matroska', '.mp4':'mov', '.mov':'mov', '.mkv':'matroska'}
 
 
@@ -105,6 +107,25 @@ def srt_time(seconds):
     return f'{millis//3600000:02}:{millis//60000%60:02}:{millis//1000%60:02},{millis%1000:03}'
 
 
+def master_audio(source, destination, sample_rate, speed=1, normalize=False):
+    """One consistent gain for the entire take; no automatic noise-floor pumping."""
+    filters = [f'atempo={speed}'] if speed != 1 else []
+    if normalize:
+        analysis = subprocess.run([shutil.which('ffmpeg'), '-hide_banner', '-nostdin', '-i', str(source), '-af', ','.join(filters+['loudnorm=I=-16:TP=-1.5:LRA=11:print_format=json']), '-f', 'null', '-'], capture_output=True, timeout=600)
+        log = analysis.stderr.decode(errors='replace')
+        try:
+            stats = json.loads(log[log.rfind('{'):log.rfind('}')+1])
+            loudness, peak = float(stats['input_i']), float(stats['input_tp'])
+            # Do not turn a very quiet, noisy take into a loud noisy take.
+            gain = min(12, -16-loudness, -1.5-peak) if np.isfinite([loudness, peak]).all() else 0
+            filters.append(f'volume={gain:.6f}dB')
+        except (ValueError, KeyError):
+            raise ValueError('Loudness measurement failed; retry with normalization disabled.')
+    # Disable the limiter's automatic makeup gain; compensate its lookahead delay.
+    filters.append('alimiter=limit=0.841395:attack=5:release=80:level=false:latency=true')
+    ffmpeg(['-i', source, '-af', ','.join(filters), '-ar', str(sample_rate), '-c:a', 'pcm_s24le', destination], timeout=600)
+
+
 def assemble(job, directory, sample_rate):
     """Stream chunks to disk to bound RAM even for an hour of narration."""
     settings = job['settings']
@@ -115,10 +136,7 @@ def assemble(job, directory, sample_rate):
             audio, sr = sf.read(directory / f"chunk-{chunk['index']:05d}.wav", dtype='float32')
             if sr != sample_rate:
                 raise ValueError('Unexpected chunk sample rate; regenerate this job.')
-            fade = min(int(sr*.004), len(audio)//2)
-            if fade:
-                audio[:fade] *= np.linspace(0, 1, fade)
-                audio[-fade:] *= np.linspace(1, 0, fade)
+            audio = smooth_edges(clean_samples(audio, sr, settings.get('cleanup', 'off')), sr)
             output.write(audio)
             timeline.append((position/settings['speed'], (position+len(audio)/sr)/settings['speed'], chunk['text']))
             position += len(audio)/sr
@@ -126,21 +144,9 @@ def assemble(job, directory, sample_rate):
                 pause = settings['paragraph_pause'] if chunk.get('paragraph_end') else settings['sentence_pause'] if chunk['sentence_end'] else .04
                 output.write(np.zeros(round(sr*pause), dtype=np.float32))
                 position += pause
-    filters = []
-    if settings['speed'] != 1:
-        filters.append(f"atempo={settings['speed']}")
-    # Two-pass integrated loudness over the entire output, with a true peak limit.
-    if settings['normalize']:
-        analysis = subprocess.run([shutil.which('ffmpeg'), '-hide_banner', '-nostdin', '-i', str(joined), '-af', ','.join(filters+['loudnorm=I=-16:TP=-1.5:LRA=11:print_format=json']), '-f', 'null', '-'], capture_output=True, timeout=600)
-        log = analysis.stderr.decode(errors='replace')
-        try:
-            stats = json.loads(log[log.rfind('{'):log.rfind('}')+1])
-            filters.append('loudnorm=I=-16:TP=-1.5:LRA=11:linear=true:' + ':'.join(f'{key}={stats[value]}' for key, value in [('measured_I','input_i'),('measured_TP','input_tp'),('measured_LRA','input_lra'),('measured_thresh','input_thresh'),('offset','target_offset')]))
-        except (ValueError, KeyError):
-            raise ValueError('Loudness measurement failed; retry with normalization disabled.')
     final = directory / 'output.wav'
     temp = directory / 'output.partial.wav'
-    ffmpeg(['-i', joined, *(['-af', ','.join(filters)] if filters else []), '-ar', str(sample_rate), '-c:a', 'pcm_s24le', temp], timeout=600)
+    master_audio(joined, temp, sample_rate, settings['speed'], settings['normalize'])
     temp.replace(final)
     joined.unlink(missing_ok=True)
     subtitle = '\n\n'.join(f'{i+1}\n{srt_time(start)} --> {srt_time(end)}\n{text}' for i, (start,end,text) in enumerate(timeline))
