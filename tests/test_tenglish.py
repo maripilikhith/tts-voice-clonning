@@ -13,7 +13,7 @@ from backend.main import app
 ])
 def test_mixed_text_routes_to_its_language_and_keeps_english_default(monkeypatch,mode,language,script):
     requested=[]
-    monkeypatch.setattr(engine,'require_available',lambda language:requested.append(language))
+    monkeypatch.setattr(engine,'require_available',lambda language, backend="classic":requested.append(language))
     monkeypatch.setattr(jobs,'submit',lambda identifier:None)
     reference_id,profile_id=store.uid(),store.uid()
     directory=DATA/'references'/reference_id
@@ -43,7 +43,7 @@ def test_mixed_text_routes_to_its_language_and_keeps_english_default(monkeypatch
 
 @pytest.mark.parametrize('mode,expected', [('tenglish','te'),('hinglish','hi')])
 def test_mixed_mode_reports_missing_model_before_creating_a_job(monkeypatch,mode,expected):
-    def unavailable(language):
+    def unavailable(language, backend="classic"):
         assert language==expected
         raise RuntimeError('Telugu model is not installed. Run setup-telugu.bat, then try again.')
     monkeypatch.setattr(engine,'require_available',unavailable)

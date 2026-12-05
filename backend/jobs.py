@@ -11,9 +11,10 @@ from . import store
 from .audio import assemble
 from .config import DATA
 from .engine import engine
-from .text import split_script
+from .text import split_script, apply_pronunciations
 from .conversion import speech_chunks, write_source_chunk, fit_chunk, assemble_conversion
 from .quality import LEVELS, VERSION, prepare_reference
+from .metering import measure_audio
 
 log = logging.getLogger(__name__)
 pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix='voice-inference')
@@ -38,12 +39,18 @@ def public(job):
     return job
 
 
-def create(profile, reference, script, settings, kind=None):
-    engine.require_available(settings.get('language', 'en'))
-    chunks = split_script(script)
+def create(profile, reference, script, settings, kind=None, preview=False):
+    backend = settings.get('engine', 'classic')
+    engine.require_available(settings.get('language', 'en'), backend)
+    spoken = apply_pronunciations(script, settings.get('pronunciations', []))
+    if len(spoken) > 150000:
+        raise ValueError('The pronunciation rules expanded the script too much. Split it into shorter projects.')
+    chunks = split_script(spoken)
+    if preview:
+        chunks = chunks[:1]
     if not chunks:
         raise ValueError('Enter a script before generating.')
-    job = {'id': store.uid(), 'created_at': store.now(), 'profile_id': profile['id'], 'profile_name': profile['name'], 'reference_id': reference['id'], 'script': script, 'settings': settings, 'model': engine.for_language(settings.get('language', 'en')).model_id, 'status': 'queued', 'chunks': chunks, 'duration': None, 'error': None, 'eta_seconds': None}
+    job = {'id': store.uid(), 'created_at': store.now(), 'profile_id': profile['id'], 'profile_name': profile['name'], 'reference_id': reference['id'], 'script': script, 'spoken_script': spoken, 'is_preview': preview, 'settings': settings, 'model': engine.for_language(settings.get('language', 'en'), backend).model_id, 'status': 'queued', 'chunks': chunks, 'duration': None, 'error': None, 'eta_seconds': None}
     if kind:
         job['kind'] = kind
     directory = DATA / 'jobs' / job['id']
@@ -89,6 +96,7 @@ def create_cleanup(identifier, level):
         job.update(id=store.uid(), created_at=store.now(), cleaned_from=identifier,
                    cleanup_version=VERSION, status='queued', duration=None, error=None, eta_seconds=None)
         job.pop('finished_at', None)
+        job.pop('audio_metrics', None)
         job['settings']['cleanup'] = level
         directory = DATA/'jobs'/job['id']
         directory.mkdir()
@@ -116,7 +124,7 @@ def submit(identifier, paragraph=None):
             if conversion:
                 engine.require_conversion()
             else:
-                engine.require_available(job['settings'].get('language', 'en'))
+                engine.require_available(job['settings'].get('language', 'en'), job['settings'].get('engine', 'classic'))
         if paragraph is not None:
             if conversion:
                 raise ValueError('Voice conversions use audio segments, not text paragraphs. Start a new conversion for a new take.')
@@ -130,6 +138,7 @@ def submit(identifier, paragraph=None):
         for cached in (DATA / 'jobs' / identifier).glob('output-*.mp3'):
             cached.unlink()
         job.update(status='queued', error=None, eta_seconds=None)
+        job.pop('audio_metrics', None)
         store.put('jobs', job)
         events[identifier] = threading.Event()
         pool.submit(run, identifier)
@@ -162,7 +171,7 @@ def run(identifier):
             if conversion:
                 engine.load_conversion()
             else:
-                engine.load(job['settings'].get('language', 'en'))
+                engine.load(job['settings'].get('language', 'en'), job['settings'].get('engine', 'classic'))
             sample_rate = engine.sample_rate
         chunks = job['chunks']
         for chunk in chunks:
@@ -201,6 +210,10 @@ def run(identifier):
         store.patch('jobs', identifier, status='assembling', eta_seconds=None)
         saved = store.get('jobs', identifier)
         duration = assemble_conversion(saved, directory) if conversion else assemble(saved, directory, sample_rate)
+        try:
+            store.patch('jobs', identifier, audio_metrics=measure_audio(directory / 'output.wav'))
+        except Exception:
+            log.warning('Audio metrics unavailable for %s; output is retained.', identifier, exc_info=True)
         if event.is_set():
             store.patch('jobs', identifier, status='cancelled')
         else:
@@ -217,3 +230,4 @@ def shutdown():
     for event in list(events.values()):
         event.set()
     pool.shutdown(wait=True, cancel_futures=True)
+    engine.unload()

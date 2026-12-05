@@ -8,6 +8,7 @@ from typing import Protocol
 import numpy as np
 
 from .config import MODELS, TELUGU_MODELS, TELUGU_RUNTIME
+from .volt import VoltEngine
 
 
 class InferenceEngine(Protocol):
@@ -179,11 +180,13 @@ class EngineManager:
         self.language = 'en'
         self.mode = 'tts'
         self.conversion = ConversionEngine()
+        self.volt = VoltEngine()
+        self.backend = 'classic'
         self.lock = threading.RLock()
 
     @property
     def current(self):
-        return self.conversion if self.mode == 'conversion' else self.engines[self.language]
+        return self.conversion if self.mode == 'conversion' else self.for_language(self.language, self.backend)
 
     @property
     def model_id(self):
@@ -205,29 +208,33 @@ class EngineManager:
     def error(self):
         return self.current.error
 
-    def for_language(self, language):
+    def for_language(self, language, backend='classic'):
         if language not in self.engines:
             raise ValueError('Choose English, Telugu or Hindi.')
+        if backend == 'volt':
+            return self.volt
+        if backend != 'classic':
+            raise ValueError('Choose Classic or Volt as the voice engine.')
         return self.engines[language]
 
-    def require_available(self, language):
-        selected = self.for_language(language)
+    def require_available(self, language, backend='classic'):
+        selected = self.for_language(language, backend)
         if not selected.downloaded():
             name = {'en': 'English', 'te': 'Telugu', 'hi': 'Hindi multilingual'}[language]
             raise RuntimeError(f'{name} model is not installed. Run {selected.setup_command}, then try again.')
 
-    def load(self, language='en'):
+    def load(self, language='en', backend='classic'):
         with self.lock:
-            self.require_available(language)
-            if language != self.language or self.mode != 'tts':
+            self.require_available(language, backend)
+            selected = self.for_language(language, backend)
+            if self.current is not selected:
                 self.current.unload()
-                self.language = language
-                self.mode = 'tts'
+            self.language, self.mode, self.backend = language, 'tts', backend
             self.current.load()
 
     def generate(self, text, reference, settings, seed):
         with self.lock:
-            self.load(settings.get('language', 'en'))
+            self.load(settings.get('language', 'en'), settings.get('engine', 'classic'))
             return self.current.generate(text, reference, settings, seed)
 
     def unload(self):

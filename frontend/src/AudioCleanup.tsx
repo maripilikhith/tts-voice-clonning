@@ -1,4 +1,5 @@
 import {useState} from 'react'
+import AudioQuality from './AudioQuality'
 import {LoaderCircle, WandSparkles} from 'lucide-react'
 import {api, type Cleanup, type Job} from './api'
 
@@ -14,6 +15,8 @@ export default function AudioCleanup({job,onJob,onUpdated}:{job:Job;onJob:(job:J
     catch(e){setError((e as Error).message)}finally{setBusy(false)}
   }
   return <div className="audio-cleanup">
+    {job.is_preview&&<p className="preview-note">Preview · first chunk only. Your full script is saved for the final render.</p>}
+    <AudioQuality key={`${job.id}-${job.settings.seed}`} job={job}/>
     <div className="audio-cleanup-controls"><label className="field-label">Cleanup strength<select aria-label="Cleanup strength" disabled={busy} value={level} onChange={e=>setLevel(e.target.value as 'balanced'|'strong')}><option value="balanced">Balanced</option><option value="strong">Strong</option></select></label><button className="button secondary" disabled={busy} onClick={()=>void clean()}>{busy?<LoaderCircle size={16} className="spin"/>:<WandSparkles size={16}/>} {busy?'Preparing cleaned take…':'Clean up audio'}</button></div>
     <p className="hint">Creates a separate take from saved speech, without generating the voice again. Strong cleanup can soften breaths and consonants.</p>
     {job.cleaned_from&&<details><summary>Compare before cleanup</summary><audio controls aria-label="Before audio cleanup" src={`/api/jobs/${job.id}/before-cleanup`}/><a className="text-button" href={`/api/jobs/${job.id}/before-cleanup?download=true`} download>Download previous WAV</a></details>}

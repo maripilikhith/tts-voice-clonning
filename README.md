@@ -2,6 +2,20 @@
 
 A private Windows voice cloning studio for turning scripts into narration with your own voice. React + TypeScript + Vite + Tailwind, FastAPI, SQLite, FFmpeg, WaveSurfer, and a real local Chatterbox model. No account or paid API.
 
+## Production workflow
+
+Voice Studio, Tenglish, and Hinglish now offer **Preview first chunk**, a **Pronunciation dictionary**, and an optional **Volt** engine. Preview renders only the first chunk and keeps the full script for the final take. Preview entries are labeled in history.
+
+- **Classic** retains the existing Chatterbox models, expression/CFG controls, CPU support, and Perth watermark. Existing saved jobs resume with their original engine.
+- **Volt** uses a pinned [Volt-TTS](https://huggingface.co/openarcane/Volt-TTS) model for English, Telugu, Hindi, and mixed scripts. Run `./setup-volt.bat` once, then choose **Volt · multilingual** under **Voice engine**. It requires a CUDA GPU; the publisher specifies approximately 8 GB VRAM. The isolated runtime leaves Classic's dependencies unchanged. Downloads are resumable and checksummed; allow about 7 GB additional disk space, plus temporary download space. This is an upstream preview model: audition pronunciation and voice similarity rather than assuming every take will improve.
+- For Volt, **Reference transcript & delivery variation** accepts the exact words in your saved, trimmed voice recording. An accurate transcript enables speech-and-text conditioning; leave it blank to use speaker-embedding conditioning. Changing the selected reference clears the transcript. Expression and CFG belong to Classic; Volt has its own delivery variation control.
+- Pronunciation rules are literal, case-sensitive, whole-word substitutions, including Telugu and Hindi characters. Longer phrases win and replacements do not cascade. The original script stays saved; the synthesized chunks and estimated subtitles use the spoken spelling. Empty rules must be completed or removed.
+- **Export quality** shows measured LUFS, true peak, and WAV format for new renders. Existing takes can be analyzed with **Measure audio levels**. These are delivery measurements, not a naturalness or pronunciation score. Leveling retains the conservative gain cap and peak headroom from the audio cleanup workflow.
+
+Only one inference engine occupies the GPU at a time. Switching to Classic or voice conversion shuts down Volt's separate worker; app shutdown releases it as well. Worker failures and timeouts retain completed chunks for resume. Model and package versions are recorded in `models/volt/manifest.json`; troubleshooting output stays in `data/volt-worker.log`.
+
+The implementation rationale and primary sources are in [MODEL_DECISIONS.md](MODEL_DECISIONS.md). Local technical benchmark results are saved under `data/research/` and are deliberately excluded from Git along with your voice recordings.
+
 ## Start
 
 For a fresh checkout, install Git and the prerequisites below, then run:
@@ -32,7 +46,7 @@ New generations condition from a cleaned, gently leveled copy of the saved voice
 
 For an **existing result**, open it from Generation History and select **Clean up audio** under the player. Choose Balanced first, or Strong for persistent noise. This creates a separate **Cleaned take** from the saved speech chunks without loading or running the voice model. Your previous take, reference and raw chunks remain unchanged. Expand **Compare before cleanup** to listen to or download the preceding WAV; the cleaned result has its own WAV/MP3 downloads. Cleanup works across all language sections and conversions. Repeating cleanup always uses the saved raw speech chunks instead of repeatedly filtering the last cleaned result.
 
-Use a clear recording at a healthy microphone level, 6–15 seconds with no music or overlapping speakers. Cleanup cannot reconstruct badly clipped or distorted speech, remove every model artifact, or guarantee human-level delivery. Model watermarking remains enabled during generation.
+Use a clear recording at a healthy microphone level, 6–15 seconds with no music or overlapping speakers. Cleanup cannot reconstruct badly clipped or distorted speech, remove every model artifact, or guarantee human-level delivery. Classic's built-in watermarking remains enabled during generation.
 
 ## Voice to Voice: follow a reference performance
 

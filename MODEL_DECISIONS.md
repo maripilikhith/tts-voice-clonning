@@ -72,3 +72,33 @@ Clean reference conditioning uses Balanced processing and a bounded gain toward 
 [FFmpeg's loudnorm analysis and alimiter](https://ffmpeg.org/ffmpeg-filters.html) supply integrated-loudness/true-peak measurements and final peak limiting. Mastering uses one linear gain, capped at +12 dB and limited by measured headroom; limiter automatic makeup gain is disabled and lookahead latency is compensated. This replaces unrestricted loudness boosts and independent per-conversion-chunk peak scaling. The built-in Chatterbox watermarking remains enabled; no watermark detection or removal operation was added.
 
 The cleanup endpoint copies cached chunks and reference/source snapshots into a new job, retains a `before-cleanup.wav` comparison, and reassembles the output without inference. Queueing, cancellation, interrupted-job recovery and exports use the existing worker. No model files are required when all chunks are already cached. Repeated cleanup starts from raw cached speech, avoiding cumulative denoising. Original jobs are untouched, and model-dependent pronunciation artifacts may remain.
+
+
+## Production upgrade — reviewed 5 December 2026
+
+The local constraints are Windows, Python 3.11, an RTX 5060 Laptop with 8 GB VRAM, approximately 16 GB system RAM, private voice recordings, and English/Telugu/Hindi narration. Language coverage and a model-card quality claim are insufficient by themselves: a candidate must run in the installed workflow and preserve the existing voices and jobs.
+
+| Candidate | Primary evidence | Decision for this machine |
+| --- | --- | --- |
+| Volt-TTS | [Publisher model card](https://huggingface.co/openarcane/Volt-TTS), [Qwen inference implementation](https://github.com/QwenLM/Qwen3-TTS) | Added as an optional engine. Indic/English voice cloning, Apache-2.0, publisher specifies about 8 GB GPU memory. Upstream preview status remains explicit; no claim of universal superiority. |
+| Indic-Mio | [Publisher card](https://huggingface.co/SPRINGLab/Indic-Mio), [MioCodec implementation](https://github.com/Aratako/MioCodec/blob/main/pyproject.toml), [24 kHz codec card](https://huggingface.co/Aratako/MioCodec-25Hz-24kHz) | Promising smaller candidate, deferred. Its current codec package requires Python 3.12; the TTS card's example also labels 24 kHz codec output as 44.1 kHz. That example must not be copied into production unchanged. Not locally benchmarked. |
+| Maya 2 Native | [Publisher hardware requirements](https://huggingface.co/maya-research/maya2-native#hardware-and-memory) | Deferred: documented Linux reference engine and approximately 9.2 GB loading peak plus CUDA context exceed this GPU's physical memory. Not locally benchmarked. |
+| Rumik OSS1 | [Publisher model card and license](https://huggingface.co/rumik-ai/rumik-oss-1) | Not selected: weights carry a noncommercial license, unsuitable as the default for the project's intended monetized narration workflow. Not locally benchmarked. |
+
+Volt uses pinned revision `57319e57c7dd9643e82e8021668c8e1aaec1187c`, BF16 weights and PyTorch SDPA, without requiring FlashAttention compilation on Windows. Only its supervised subprocess sees Transformers 4.57.3; the existing Chatterbox environment retains 4.46.3. Worker stdin/stdout carries local requests and responses, audio uses private temporary WAV files, and no inference request needs a network connection. Switching engines and shutdown terminate the worker to release memory. Weight manifests record file sizes, SHA-256 hashes and dependency versions.
+
+An exact reference transcript enables the upstream speech/text conditioning path; without one, the upstream speaker-embedding mode remains usable. The UI does not pretend that Chatterbox CFG/expression controls apply to Volt: it exposes Volt's sampling temperature separately. Short preview jobs, explicit literal pronunciation rules, preserved originals, and labeled delivery measurements make it possible to audition and correct individual takes.
+
+Audio delivery measurements use [FFmpeg loudnorm](https://ffmpeg.org/ffmpeg-filters.html#loudnorm), with loudness/true-peak terminology from [ITU-R BS.1770](https://www.itu.int/rec/R-REC-BS.1770/en). The existing mastering stage applies one bounded gain, preserves dynamics, limits peaks and does not automatically raise a noisy quiet take to an arbitrary loudness. A reading below −16 LUFS can therefore be expected. These measurements cannot establish pronunciation accuracy, speaker similarity, absence of every buzz artifact, or human naturalness.
+
+`python scripts/benchmark_production.py --profile-id <saved-profile-id> --engine classic|volt` runs the same five English, Telugu, Hindi, Tenglish and Hinglish prompts through the local API. It verifies finite 24 kHz audio, level headroom, WAV/MP3/SRT exports and an unchanged original reference. Results, audio and reference identity stay under ignored `data/`; timings include model loading, queue time, metering and export, not just neural inference. Listening and language-specific transcription checks remain necessary before publishing.
+
+
+### Local validation recorded 5 December 2026
+
+Both engines completed the five-language API benchmark on the RTX 5060 using the same saved user reference. All ten takes produced finite 24 kHz PCM-24 WAV audio, successful MP3/SRT exports, no clipped samples in the measured outputs, and an unchanged reference file. Volt's observed device-wide GPU allocation during generation was about 5.7 GB; this is a snapshot, not a guaranteed worst-case requirement.
+
+Measured end-to-end times for the mixed prompts were Classic 58.81 / 56.76 seconds versus Volt 24.20 / 22.27 seconds for Tenglish / Hinglish respectively. Outputs differed in duration. Cold-load English was 91.12 seconds for Classic and 125.19 seconds for Volt. One Volt Telugu run took 764.41 seconds; repeating the same prompt with the model already loaded took 58.58 seconds. The outlier's cause is not established, so these few runs do not support a blanket speed claim or a real-time guarantee. No calibrated naturalness, transcription-error, or independent speaker-similarity score was produced.
+
+
+The transcript-assisted path also completed using the full 10.98-second licensed FLEURS Telugu reference and its exact public transcript. Switching from Volt to Chatterbox voice conversion produced a 12.0220417-second output matching the source sample count and detected pauses, with WAV/MP3 exports passing. The final automated suites passed 49 backend tests and 37 frontend tests; the production build succeeded. Browser checks covered theme switching, engine-specific controls, dictionary validation, saved settings after reload, and preview submission.

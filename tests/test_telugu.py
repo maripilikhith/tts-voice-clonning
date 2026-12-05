@@ -67,7 +67,7 @@ def test_missing_telugu_does_not_unload_english():
 
 
 def test_telugu_job_snapshots_language_model_and_text(monkeypatch):
-    monkeypatch.setattr(engine, 'require_available', lambda language:None)
+    monkeypatch.setattr(engine, 'require_available', lambda language, backend="classic":None)
     monkeypatch.setattr(jobs, 'submit', lambda identifier:None)
     ref_id = store.uid()
     directory = DATA / 'references' / ref_id

@@ -6,7 +6,7 @@ if (-not (Test-Path '.venv\Scripts\python.exe') -or -not (Test-Path 'frontend\di
 New-Item -ItemType Directory -Force -Path 'data' | Out-Null
 $Existing = $null
 try { $Existing = Invoke-RestMethod 'http://127.0.0.1:8765/api/health' -TimeoutSec 2 } catch {}
-if ($Existing -and $Existing.model -like 'chatterbox-*') {
+if ($Existing -and ($Existing.application -eq 'voice-studio' -or $Existing.model -like 'chatterbox-*')) {
     Write-Host 'Voice Studio is already running.'
 } else {
     $env:HF_HUB_OFFLINE = '1'

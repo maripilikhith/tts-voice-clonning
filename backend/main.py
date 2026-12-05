@@ -28,7 +28,7 @@ async def lifespan(app):
     jobs.shutdown()
 
 
-app = FastAPI(title='Voice Studio', version='1.0.0', lifespan=lifespan)
+app = FastAPI(title='Voice Studio', version='1.1.0', lifespan=lifespan)
 origins = ['http://127.0.0.1:5173', 'http://localhost:5173', 'http://127.0.0.1:8765', 'http://localhost:8765']
 app.add_middleware(CORSMiddleware, allow_origins=origins, allow_methods=['GET','POST','PATCH','DELETE'], allow_headers=['Content-Type','X-Voice-Studio'])
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=['127.0.0.1', 'localhost', 'testserver'])
@@ -82,15 +82,15 @@ def health():
         pass
     models = {language: {'model': item.model_id, 'downloaded': item.downloaded(), 'state': item.state, 'error': item.error} for language, item in engine.engines.items()}
     models['conversion'] = {'model':engine.conversion.model_id, 'downloaded':engine.conversion.downloaded(), 'state':engine.conversion.state, 'error':engine.conversion.error}
-    return {'status': 'ok', 'model': engine.model_id, 'model_state': engine.state, 'model_error': engine.error, 'device': engine.device, 'gpu': gpu, 'model_downloaded': models['en']['downloaded'], 'models': models, 'active_language': engine.language, 'ffmpeg': bool(shutil.which('ffmpeg')), 'languages': engine.languages, 'sample_rate': engine.sample_rate, 'data_directory': str(DATA), 'offline_inference': True}
+    return {'application': 'voice-studio', 'status': 'ok', 'model': engine.model_id, 'model_state': engine.state, 'model_error': engine.error, 'device': engine.device, 'gpu': gpu, 'model_downloaded': models['en']['downloaded'], 'models': models, 'active_language': engine.language, 'active_engine': 'conversion' if engine.mode == 'conversion' else engine.backend, 'engines': {'volt': {'model': engine.volt.model_id, 'downloaded': engine.volt.downloaded(), 'state': engine.volt.state, 'error': engine.volt.error}}, 'ffmpeg': bool(shutil.which('ffmpeg')), 'languages': engine.languages, 'sample_rate': engine.sample_rate, 'data_directory': str(DATA), 'offline_inference': True}
 
 
 @app.post('/api/model/load')
-def load_model(language: Literal['en','te','hi'] = 'en'):
+def load_model(language: Literal['en','te','hi'] = 'en', voice_engine: Literal['classic','volt'] = 'classic'):
     with jobs.lock:
         if jobs.events:
             raise HTTPException(409, 'The inference worker is busy.')
-        engine.load(language)
+        engine.load(language, voice_engine)
     return health()
 
 
@@ -247,7 +247,16 @@ def delete_profile(identifier: str):
     return {'deleted': True}
 
 
+class Pronunciation(BaseModel):
+    written: str = Field(min_length=1, max_length=80)
+    spoken: str = Field(min_length=1, max_length=160)
+
+
 class GenerationSettings(BaseModel):
+    engine: Literal['classic','volt'] = 'classic'
+    reference_text: str = Field('', max_length=2000)
+    temperature: float = Field(.8, ge=.3, le=1.2)
+    pronunciations: list[Pronunciation] = Field(default_factory=list, max_length=50)
     language: Literal['en','te','hi'] = 'en'
     cleanup: Literal['off','balanced','strong'] = 'balanced'
     speed: float = Field(1, ge=.5, le=2)
@@ -260,6 +269,7 @@ class GenerationSettings(BaseModel):
 
 
 class GenerationCreate(BaseModel):
+    preview: bool = False
     profile_id: str
     mode: Literal['studio','tenglish','hinglish'] = 'studio'
     reference_id: str | None = None
@@ -281,12 +291,26 @@ def generate(body: GenerationCreate):
         raise ValueError('Select a reference belonging to this voice profile.')
     if len(body.script.split()) > 12000:
         raise ValueError('Please split scripts longer than 12,000 words into separate projects.')
-    return jobs.create(profile, find('references', ref_id), body.script, settings.model_dump(), kind=body.mode if body.mode in mixed_languages else None)
+    return jobs.create(profile, find('references', ref_id), body.script, settings.model_dump(), kind=body.mode if body.mode in mixed_languages else None, preview=body.preview)
 
 
 @app.get('/api/jobs')
 def history():
     return [jobs.public(j) for j in store.all_items('jobs')]
+
+
+@app.get('/api/jobs/{identifier}/quality')
+def audio_quality(identifier: str):
+    from .metering import measure_audio
+    with jobs.lock:
+        job = find('jobs', identifier)
+        if job['status'] != 'complete' or identifier in jobs.events:
+            raise HTTPException(409, 'Finish generation before measuring audio.')
+        if job.get('audio_metrics') is None:
+            metrics = measure_audio(DATA / 'jobs' / identifier / 'output.wav')
+            store.patch('jobs', identifier, audio_metrics=metrics)
+            return metrics
+        return job['audio_metrics']
 
 
 @app.post('/api/conversions', status_code=201)

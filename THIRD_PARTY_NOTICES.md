@@ -1,5 +1,11 @@
 # Third-party notices
 
+## Optional Volt engine
+
+Weights: [openarcane/Volt-TTS](https://huggingface.co/openarcane/Volt-TTS), pinned revision `57319e57c7dd9643e82e8021668c8e1aaec1187c`, published under Apache-2.0. The model is an Indic adaptation of Qwen3-TTS. Runtime: [QwenLM/Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS), `qwen-tts==0.1.1`, Apache-2.0. Its dependencies retain their own licenses. The setup retains the model card and package distribution notices locally; weights are not distributed in this repository. The publisher documents training data sources and associated licenses in its model card.
+
+Volt is a different model and does not use Chatterbox's Perth watermarker. The Classic and voice-conversion paths retain their original watermarking behavior. Generated recordings are synthetic audio, not original performances by the reference speaker.
+
 ## Chatterbox
 
 Code: [resemble-ai/chatterbox, v0.1.2](https://github.com/resemble-ai/chatterbox/tree/v0.1.2). Weights: [ResembleAI/chatterbox](https://huggingface.co/ResembleAI/chatterbox). Both are published under MIT; the actual weight repository’s model card was checked, not merely the GitHub repository license. The exact downloaded weight revision is recorded in `models/chatterbox/manifest.json` and the upstream card is retained alongside the weights. Retain the upstream license notices when redistributing dependencies or weights.

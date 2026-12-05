@@ -2,13 +2,13 @@ import {useState} from 'react'
 import {afterEach,beforeEach,expect,it,vi} from 'vitest'
 import {cleanup,fireEvent,render,screen,waitFor} from '@testing-library/react'
 import VoiceConversion from './VoiceConversion'
-import type {Health,Job,Profile} from './api'
+import {defaults,type Health,type Job,type Profile} from './api'
 
 vi.mock('./AudioPlayer',()=>({default:()=> <div>Converted audio player</div>}))
 const fetchMock=vi.fn(),onUpdated=vi.fn()
 const profile={id:'voice',name:'My voice',active_reference:'ref'} as Profile
 const health={models:{conversion:{downloaded:true}}} as Health
-const job={id:'conversion',kind:'conversion',source_name:'guide.mp3',source_duration:4,status:'queued',profile_name:'My voice',chunks:[],completed_chunks:0,total_chunks:2} as unknown as Job
+const job={id:'conversion',settings:defaults,kind:'conversion',source_name:'guide.mp3',source_duration:4,status:'queued',profile_name:'My voice',chunks:[],completed_chunks:0,total_chunks:2} as unknown as Job
 function Studio({initial=null}:{initial?:Job|null}){
   const [current,setCurrent]=useState(initial)
   return <VoiceConversion profiles={[profile]} selected="voice" onSelect={()=>{}} health={health} job={current} onJob={setCurrent} onUpdated={onUpdated} onVoices={()=>{}}/>
