@@ -1,0 +1,141 @@
+VOICE STUDIO — HOW TO START ON YOUR LAPTOP
+Project folder: D:\voice cloning agent
+
+Your app and voice models were already installed on this laptop.
+For normal use, follow steps 1–4. You do NOT need to reinstall each time.
+
+1. OPEN THE PROJECT IN VS CODE
+   Open Visual Studio Code.
+   Click File > Open Folder.
+   Select: D:\voice cloning agent
+   Click Select Folder. If VS Code asks about trusting the folder, trust it
+   only after confirming this is your own project folder.
+
+2. OPEN A POWERSHELL TERMINAL
+   In VS Code, click Terminal > New Terminal.
+   Use PowerShell (choose it from the terminal's dropdown if needed).
+
+3. COPY AND PASTE THESE TWO LINES INTO THE TERMINAL
+   Press Enter to run them:
+
+Set-Location -LiteralPath 'D:\voice cloning agent'
+.\start.bat
+
+   Wait for: Voice Studio is ready at http://127.0.0.1:8765
+   Your browser should open automatically.
+   The server runs in the background. No separate frontend terminal,
+   npm command, Python activation, or Codex session is needed.
+
+4. OPEN THE APP
+   If the browser does not open, copy this address into Chrome:
+
+http://127.0.0.1:8765
+
+   This address works on this laptop while the app is running.
+   After restarting Windows, run step 3 again before opening the link.
+
+5. GENERATE AUDIO
+   - Choose Voice Studio, Tenglish, or Hinglish in the sidebar.
+   - Select your saved voice, such as My voice.
+   - Enter your text. Use Telugu/Hindi script for those languages and
+     keep English words in English for mixed-language narration.
+   - Select the language in Voice Studio when needed.
+   - Choose Classic or Volt under Voice engine.
+   - Start with Balanced noise reduction.
+   - Click Preview first chunk to check a short part of your script.
+   - Click Generate voice for the full script.
+   - Wait until Complete, listen, then download WAV or MP3.
+
+   Volt uses your NVIDIA CUDA GPU. Classic also supports CPU generation.
+   The first generation after startup or an engine change can take longer
+   because the model must load. Keep the laptop awake during generation.
+   For Volt's optional reference transcript, enter the exact words in your
+   saved voice recording, not the new script. Leave it blank if unsure.
+
+6. STOP THE APP WHEN FINISHED
+   In the VS Code PowerShell terminal, copy and paste:
+
+Set-Location -LiteralPath 'D:\voice cloning agent'
+.\stop.bat
+
+   Prefer waiting for generation to complete before stopping.
+   Stopping during generation requests cancellation after the current chunk.
+   Completed chunks are saved; unfinished jobs can be resumed from history.
+   Closing Chrome alone does not stop the background server.
+
+7. START IT AGAIN WHENEVER YOU WANT
+
+Set-Location -LiteralPath 'D:\voice cloning agent'
+.\start.bat
+
+   EASIEST ALTERNATIVE WITHOUT VS CODE:
+   Open D:\voice cloning agent in File Explorer and double-click start.bat.
+   Double-click stop.bat when you want to shut it down.
+
+TROUBLESHOOTING
+
+A. Chrome says the site cannot be reached
+   Run the startup commands in step 3 and wait for the ready message.
+   Use http://127.0.0.1:8765 (http, not https).
+   To check whether the server responds, run:
+
+Invoke-RestMethod -Uri 'http://127.0.0.1:8765/api/health' -TimeoutSec 10
+
+   A working server returns status: ok.
+
+B. The app looks outdated
+   In Chrome, press Ctrl+Shift+R to reload the page.
+
+C. Startup fails
+   Read the recent server error messages with:
+
+Set-Location -LiteralPath 'D:\voice cloning agent'
+Get-Content -LiteralPath '.\data\server-error.log' -Tail 60
+
+   If no log exists yet, read the error printed by start.bat instead.
+
+D. The app explicitly says model files or setup are missing
+   These are repair/setup commands, NOT normal daily startup commands.
+   Connect to the internet, stop the app, and run only the needed setup.
+   Downloads may take time and require several GB of free space.
+
+   Base app and English model:
+
+Set-Location -LiteralPath 'D:\voice cloning agent'
+.\setup.bat
+
+   Classic Telugu/Hindi model:
+
+Set-Location -LiteralPath 'D:\voice cloning agent'
+.\setup-telugu.bat
+
+   Optional Volt engine:
+
+Set-Location -LiteralPath 'D:\voice cloning agent'
+.\setup-volt.bat
+
+   Wait for setup to finish, then run .\start.bat and refresh Chrome.
+   Normal generation uses local files and does not require a paid API.
+
+E. GPU memory is full
+   Close GPU-heavy applications you are not using, then resume the job.
+   To deliberately use CPU mode, first stop Voice Studio, then run:
+
+Set-Location -LiteralPath 'D:\voice cloning agent'
+.\stop.bat
+$env:VOICE_STUDIO_DEVICE = 'cpu'
+.\start.bat
+
+   Select Classic in the interface. Volt requires CUDA and cannot use this mode.
+   CPU generation can be much slower. To return to automatic GPU selection:
+
+Set-Location -LiteralPath 'D:\voice cloning agent'
+.\stop.bat
+Remove-Item Env:VOICE_STUDIO_DEVICE -ErrorAction SilentlyContinue
+.\start.bat
+
+YOUR SAVED WORK
+   Recordings, voice profiles, history, and generated audio: project data folder.
+   Downloaded model weights: project models folder.
+   Keep these folders if you want to retain your voices and previous output.
+   Keep this project in its current location for the commands above to work.

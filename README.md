@@ -2,6 +2,28 @@
 
 A private Windows voice cloning studio for turning scripts into narration with your own voice. React + TypeScript + Vite + Tailwind, FastAPI, SQLite, FFmpeg, WaveSurfer, and a real local Chatterbox model. No account or paid API.
 
+## Quick start on your installed laptop
+
+For complete beginner-friendly instructions, open [HOW TO RUN VOICE STUDIO.txt](HOW%20TO%20RUN%20VOICE%20STUDIO.txt). It includes VS Code steps, copy-paste commands, model setup, troubleshooting, and CPU/GPU selection.
+
+In VS Code, open **Terminal > New Terminal**, choose **PowerShell**, and run:
+
+```powershell
+Set-Location -LiteralPath 'D:\voice cloning agent'
+.\start.bat
+```
+
+This path is the existing installation on this laptop. If you cloned the project elsewhere, use your actual project folder instead. Wait for the ready message, then open [Voice Studio](http://127.0.0.1:8765). The browser normally opens automatically. No separate frontend terminal, environment activation, or running Codex session is required.
+
+To stop the background server:
+
+```powershell
+Set-Location -LiteralPath 'D:\voice cloning agent'
+.\stop.bat
+```
+
+Closing the browser does not stop the server. Run `start.bat` again after restarting Windows. You can also double-click `start.bat` and `stop.bat` in File Explorer. Existing installations do not need setup on every launch; for a new checkout, follow **Start** below.
+
 ## Production workflow
 
 Voice Studio, Tenglish, and Hinglish now offer **Preview first chunk**, a **Pronunciation dictionary**, and an optional **Volt** engine. Preview renders only the first chunk and keeps the full script for the final take. Preview entries are labeled in history.
